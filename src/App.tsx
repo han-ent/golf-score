@@ -25,6 +25,12 @@ import { useViewportSheet } from './useViewportSheet';
 import { useWakeLock } from './useWakeLock';
 
 const playerTones = ['#1e3d32', '#8d7344', '#3e5c4e', '#6d5a38'] as const;
+const attributionRepoUrl = 'https://github.com/han-ent/golf-score';
+
+// 공식 블로그(네이버) 주소.
+// 정해지면 이 문자열만 채우세요. 비어 있거나 공백만 있으면 푸터에 링크를 그리지 않습니다.
+// 예: 'https://blog.naver.com/아이디'
+const OFFICIAL_BLOG_URL: string = '';
 const onGreenChoices = [1, 2, 3, 4, 5, 6] as const;
 const puttChoices = [1, 2, 3, 4] as const;
 const quickKinds = [
@@ -475,6 +481,8 @@ export function App() {
         ) : null}
       </section>
 
+      <AppCredit />
+
       {viewedHistory ? (
         <HistoryRoundSheet
           key={viewedHistory.id}
@@ -512,6 +520,23 @@ export function App() {
         document.body,
       ) : null}
     </main>
+  );
+}
+
+function AppCredit() {
+  const blogUrl = OFFICIAL_BLOG_URL.trim();
+  return (
+    <footer className="app-credit">
+      <p>
+        원작 <a href={attributionRepoUrl} target="_blank" rel="noreferrer noopener">han-ent</a>
+        {blogUrl ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <a href={blogUrl} target="_blank" rel="noreferrer noopener">공식 블로그</a>
+          </>
+        ) : null}
+      </p>
+    </footer>
   );
 }
 

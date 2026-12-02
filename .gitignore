@@ -4,3 +4,6 @@ coverage/
 .vite/
 .DS_Store
 *.local
+
+# 로컬 에이전트·기획 메모. 앱과 빌드에서 쓰지 않습니다.
+.omx/
