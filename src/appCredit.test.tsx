@@ -1,9 +1,23 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from './App';
+
+const memoryStorage = vi.hoisted(() => {
+  const values = new Map<string, string>();
+  return {
+    getItem(key: string): string | null { return values.get(key) ?? null; },
+    setItem(key: string, value: string): void { values.set(key, value); },
+    removeItem(key: string): void { values.delete(key); },
+    clear(): void { values.clear(); },
+  };
+});
+
+vi.mock('./browserEnvironment', () => ({
+  availableLocalStorage: () => memoryStorage,
+}));
 
 let root: Root | null = null;
 
@@ -14,7 +28,7 @@ afterEach(() => {
   root = null;
   document.body.innerHTML = '';
   document.documentElement.className = '';
-  localStorage.clear();
+  memoryStorage.clear();
 });
 
 describe('app attribution footer', () => {
