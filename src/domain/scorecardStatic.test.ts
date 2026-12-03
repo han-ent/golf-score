@@ -51,6 +51,12 @@ describe('simple scorecard static guardrails', () => {
     expect(indexHtml).not.toContain('FunGolf');
     expect(indexHtml).toContain('온·펏');
     expect(indexHtml).toContain('manifest.webmanifest');
+    expect(indexHtml).toContain('rel="canonical" href="https://han-ent.github.io/golf-score/"');
+    expect(indexHtml).toContain('property="og:title" content="골프 스코어"');
+    expect(indexHtml).toContain('property="og:url" content="https://han-ent.github.io/golf-score/"');
+    expect(indexHtml).toContain('property="og:description"');
+    expect(indexHtml).toContain('name="twitter:card" content="summary"');
+    expect(indexHtml).toContain('name="twitter:title" content="골프 스코어"');
     expect(indexHtml).not.toContain('오장');
     expect(indexHtml).not.toContain('정산');
   });
