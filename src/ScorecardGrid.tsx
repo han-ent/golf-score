@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { scorecardPlayerLabel, type ScorecardPlayer, type ScorecardRoundView } from './domain/scorecard';
+import { fill, messages } from './i18n';
 import './scorecard.css';
 
 function useCompactScorecard(): boolean {
@@ -76,10 +77,10 @@ export function ScorecardGrid({
   return (
     <section className="scorecard-section" aria-labelledby="scorecard-title">
       <div className="section-heading compact-heading">
-        <h2 id="scorecard-title">스코어카드</h2>
-        <div className="scorecard-tabs" role="tablist" aria-label="전반 후반 선택">
+        <h2 id="scorecard-title">{messages().grid.title}</h2>
+        <div className="scorecard-tabs" role="tablist" aria-label={messages().grid.tabs}>
           <button className={activeNine === 'front' ? 'scorecard-tab active' : 'scorecard-tab'} type="button" role="tab" aria-selected={activeNine === 'front'} onClick={() => onSelectHole(1)}>
-            전반
+            {messages().grid.front}
           </button>
           <button
             className={activeNine === 'back' ? 'scorecard-tab active' : 'scorecard-tab'}
@@ -89,7 +90,7 @@ export function ScorecardGrid({
             onClick={() => onSelectHole(Math.min(10, holeCount))}
             disabled={holeCount < 10}
           >
-            후반
+            {messages().grid.back}
           </button>
         </div>
       </div>
@@ -116,7 +117,7 @@ export function ScorecardNineGrid({
   subtotalLabel,
   selectedHoleNumber,
   onSelectHole,
-  ariaLabel = '스코어카드',
+  ariaLabel = messages().grid.title,
 }: ScorecardNineGridProps) {
   const compact = useCompactScorecard();
   function holeView(holeNumber: number) {
@@ -127,7 +128,7 @@ export function ScorecardNineGrid({
     <div className="scorecard-scroll" aria-label={ariaLabel} tabIndex={onSelectHole ? 0 : undefined}>
       <div className="scorecard-matrix">
         <div className="scorecard-row scorecard-header-row">
-          <span className="scorecard-row-label">홀</span>
+          <span className="scorecard-row-label">{messages().hole.holeRow}</span>
           {holeNumbers.map((scorecardHoleNumber) => (
             <GridCell
               className={scorecardHoleNumber === selectedHoleNumber ? 'scorecard-cell header-cell active' : 'scorecard-cell header-cell'}
@@ -139,14 +140,14 @@ export function ScorecardNineGrid({
           ))}
         </div>
         <div className="scorecard-row scorecard-par-row">
-          <span className="scorecard-row-label">파</span>
+          <span className="scorecard-row-label">{messages().hole.parRow}</span>
           {holeNumbers.map((scorecardHoleNumber) => (
             <GridCell
               className={scorecardHoleNumber === selectedHoleNumber ? 'scorecard-cell par-cell active' : 'scorecard-cell par-cell'}
               key={`par-${scorecardHoleNumber}`}
               onSelect={onSelectHole ? () => onSelectHole(scorecardHoleNumber) : undefined}
             >
-              <span className="sr-only">{scorecardHoleNumber}번 홀 파</span>
+              <span className="sr-only">{fill(messages().hole.number, { n: scorecardHoleNumber })}</span>
               {holeView(scorecardHoleNumber)?.par ?? 4}
             </GridCell>
           ))}
@@ -167,7 +168,13 @@ export function ScorecardNineGrid({
                     className={`scorecard-cell score-cell${activeClass}${penaltyClass}`}
                     key={`${player.id}-${scorecardHoleNumber}`}
                     onSelect={onSelectHole ? () => onSelectHole(scorecardHoleNumber) : undefined}
-                    ariaLabel={`${displayPlayerName(player, playerIndex)} ${scorecardHoleNumber}번 홀 ${cell?.main ?? '미입력'} ${cell?.sub ?? ''} ${cell?.badge ?? ''}`.trim()}
+                    ariaLabel={fill(messages().grid.cell, {
+                      name: displayPlayerName(player, playerIndex),
+                      hole: scorecardHoleNumber,
+                      main: cell?.main ?? messages().grid.empty,
+                      sub: cell?.sub ?? '',
+                      badge: cell?.badge ?? '',
+                    }).replace(/\s+/g, ' ').trim()}
                   >
                     <strong>{cell?.main ?? '—'}</strong>
                     <span className="score-sub">

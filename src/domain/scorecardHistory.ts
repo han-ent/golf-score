@@ -1,3 +1,4 @@
+import { dateLocale, fill, messages, pick } from '../i18n';
 import { buildScorecardView, cloneScorecardRound, displayPlayerName, normalizeScorecardRoundPayload, type ScorecardRound } from './scorecard';
 import { formatStatDelta, formatStatValue, reviewStatDefinition, reviewStatsFor, type ReviewStatUnit } from './reviewStats';
 import { type StorageLike } from './scorecardStorage';
@@ -61,7 +62,7 @@ export function formatFinishedRoundWhen(value: string): string {
   if (Number.isNaN(parsed)) {
     return value;
   }
-  return new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short', hour12: false }).format(parsed);
+  return new Intl.DateTimeFormat(dateLocale(), { dateStyle: 'medium', timeStyle: 'short', hour12: false }).format(parsed);
 }
 
 export type StatComparison = {
@@ -127,10 +128,14 @@ export function comparisonNote(comparison: StatComparison | undefined, savedRoun
     return null;
   }
   if (comparison.samples === 0 || comparison.average === null || comparison.current === null) {
-    return '지난 라운드에는 이 항목이 없어 평균과 비교하지 않습니다.';
+    return messages().compare.missing;
   }
   const delta = roundToOneDecimal(comparison.current - comparison.average);
-  return `지난 ${comparison.samples}라운드 평균 ${formatStatValue(comparison.average, comparison.unit)}. 이번과의 차이는 ${formatStatDelta(delta, comparison.unit)}입니다.`;
+  return fill(pick(comparison.samples, messages().compare.delta), {
+    samples: comparison.samples,
+    average: formatStatValue(comparison.average, comparison.unit),
+    delta: formatStatDelta(delta, comparison.unit),
+  });
 }
 
 export function comparisonHeadline(comparisons: readonly StatComparison[]): string | null {
@@ -142,13 +147,18 @@ export function comparisonHeadline(comparisons: readonly StatComparison[]): stri
       return [];
     }
     const delta = roundToOneDecimal(comparison.current - comparison.average);
-    return [`${reviewStatDefinition(comparison.id)?.label ?? comparison.id} ${formatStatValue(comparison.current, comparison.unit)} · 평균 ${formatStatValue(comparison.average, comparison.unit)} (${formatStatDelta(delta, comparison.unit)})`];
+    return [fill(messages().compare.part, {
+      label: reviewStatDefinition(comparison.id)?.label ?? comparison.id,
+      current: formatStatValue(comparison.current, comparison.unit),
+      average: formatStatValue(comparison.average, comparison.unit),
+      delta: formatStatDelta(delta, comparison.unit),
+    })];
   });
   if (parts.length === 0) {
     return null;
   }
   const samples = Math.max(strokes?.samples ?? 0, gir?.samples ?? 0, scrambling?.samples ?? 0);
-  return `지난 ${samples}라운드 평균과 비교. ${parts.join(' · ')}`;
+  return fill(pick(samples, messages().compare.headline), { samples, parts: parts.join(' · ') });
 }
 
 export function summarizeScorecardHistory(records: readonly FinishedRoundRecord[]): HistorySummary | null {
@@ -229,9 +239,11 @@ export function formatPenaltyHoleSummary(round: ScorecardRound): string {
         hazardHoles.push(hole.holeNumber);
       }
     }
-    const prefix = multiple ? `${player.name.trim() || `${index + 1}번`} ` : '';
-    if (ob > 0) parts.push(`${prefix}OB ${ob}회 (${obHoles.map((hole) => `${hole}번`).join(', ')})`);
-    if (hazard > 0) parts.push(`${prefix}해저드 ${hazard}회 (${hazardHoles.map((hole) => `${hole}번`).join(', ')})`);
+    const copy = messages();
+    const prefix = multiple ? `${player.name.trim() || fill(copy.player.short, { n: index + 1 })} ` : '';
+    const holes = (numbers: readonly number[]) => numbers.map((hole) => fill(copy.penalty.holeRef, { n: hole })).join(', ');
+    if (ob > 0) parts.push(fill(copy.penalty.obSummary, { prefix, count: ob, holes: holes(obHoles) }));
+    if (hazard > 0) parts.push(fill(copy.penalty.hazardSummary, { prefix, count: hazard, holes: holes(hazardHoles) }));
   });
   return parts.join(' · ');
 }

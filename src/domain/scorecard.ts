@@ -1,3 +1,5 @@
+import { fill, messages } from '../i18n';
+
 export const scorecardPlayerCountOptions = [1, 2, 3, 4] as const;
 export const defaultScorecardHoleCount = 18;
 export const maximumScorecardStrokes = 20;
@@ -368,7 +370,7 @@ export type ScorecardHoleScoreInput =
   | { readonly strokes: 1; readonly entryMode: 'hio'; readonly onGreenShots: 1; readonly putts: 0; readonly holeInOne: true };
 
 export function penaltyBadgeText(mark: Pick<HolePenaltyMark, 'ob' | 'hazard'> | undefined): string {
-  return penaltyParts(mark).map((part) => `${part.label} ${part.count}회`).join(' · ');
+  return penaltyParts(mark).map((part) => penaltyCountLabel(part.kind, part.count)).join(' · ');
 }
 
 export type HoleScoreBreakdown = {
@@ -379,7 +381,8 @@ export type HoleScoreBreakdown = {
 };
 
 export function describeHoleScore(par: number, score: ScorecardHoleScore | undefined, penalty: HolePenaltyMark | undefined): HoleScoreBreakdown {
-  const badges = penaltyParts(penalty).map((part) => `${part.label} ${part.count}회`);
+  const copy = messages();
+  const badges = penaltyParts(penalty).map((part) => penaltyCountLabel(part.kind, part.count));
   if (!score) {
     return { strokes: null, relativeLabel: '—', badges, summary: badges.join(' · ') };
   }
@@ -390,7 +393,7 @@ export function describeHoleScore(par: number, score: ScorecardHoleScore | undef
   const call = scoreCall(relative);
   const marks = badges.join(' · ');
   if (score.entryMode === 'manual') {
-    return { strokes, relativeLabel, badges, summary: [`직접 ${strokes}타`, call, marks].filter(Boolean).join(' · ') };
+    return { strokes, relativeLabel, badges, summary: [fill(copy.score.manual, { strokes }), call, marks].filter(Boolean).join(' · ') };
   }
 
   const onGreenShots = score.onGreenShots ?? 0;
@@ -399,7 +402,7 @@ export function describeHoleScore(par: number, score: ScorecardHoleScore | undef
     strokes,
     relativeLabel,
     badges,
-    summary: [`${onGreenShots}온 + ${putts}펏 = ${strokes}타`, call, marks].filter(Boolean).join(' · '),
+    summary: [fill(copy.score.onPutt, { on: onGreenShots, putts, strokes }), call, marks].filter(Boolean).join(' · '),
   };
 }
 
@@ -413,7 +416,7 @@ export function quickScoreForPar(par: number, kind: QuickScoreKind): { readonly 
 
 export function scorecardPlayerLabel(player: ScorecardPlayer, index: number): string {
   const name = player.name.trim();
-  return name || `${index + 1}번`;
+  return name || fill(messages().player.short, { n: index + 1 });
 }
 
 export function visibleScoreTypeCounts(counts: ScoreTypeCounts): readonly { readonly key: keyof ScoreTypeCounts; readonly label: string; readonly count: number }[] {
@@ -463,19 +466,11 @@ export function relativeScoreLabel(relativeScore: number): string {
 }
 
 export function scoreTypeLabel(key: keyof ScoreTypeCounts): string {
-  const labels: Record<keyof ScoreTypeCounts, string> = {
-    eagleOrBetter: '이글 이하',
-    birdie: '버디',
-    par: '파',
-    bogey: '보기',
-    doubleBogey: '더블보기',
-    tripleOrWorse: '트리플 이상',
-  };
-  return labels[key];
+  return messages().scoreType[key];
 }
 
 export function displayPlayerName(player: ScorecardPlayer, index: number): string {
-  return player.name.trim() || `${index + 1}번 플레이어`;
+  return player.name.trim() || fill(messages().player.full, { n: index + 1 });
 }
 
 function buildPlayerReview(round: ScorecardRound, player: ScorecardPlayer): ScorecardPlayerReview {
@@ -667,7 +662,7 @@ function cellViewForScore(
     playerId,
     holeNumber,
     main: relativeScoreLabel(relative),
-    sub: score.entryMode === 'manual' ? '' : `온 ${score.onGreenShots ?? 0} · 펏 ${score.putts ?? 0}`,
+    sub: score.entryMode === 'manual' ? '' : fill(messages().score.cell, { on: score.onGreenShots ?? 0, putts: score.putts ?? 0 }),
     badge,
   };
 }
@@ -816,14 +811,18 @@ function sortPenalties(players: readonly ScorecardPlayer[]) {
   return (left: HolePenaltyMark, right: HolePenaltyMark) => (order.get(left.playerId) ?? 99) - (order.get(right.playerId) ?? 99);
 }
 
-function penaltyParts(mark: Pick<HolePenaltyMark, 'ob' | 'hazard'> | undefined): readonly { readonly label: string; readonly count: number }[] {
+function penaltyParts(mark: Pick<HolePenaltyMark, 'ob' | 'hazard'> | undefined): readonly { readonly kind: 'ob' | 'hazard'; readonly count: number }[] {
   if (!mark) {
     return [];
   }
   return [
-    mark.ob > 0 ? { label: 'OB', count: mark.ob } : null,
-    mark.hazard > 0 ? { label: '해저드', count: mark.hazard } : null,
-  ].filter((part): part is { readonly label: string; readonly count: number } => part !== null);
+    mark.ob > 0 ? { kind: 'ob' as const, count: mark.ob } : null,
+    mark.hazard > 0 ? { kind: 'hazard' as const, count: mark.hazard } : null,
+  ].filter((part): part is { readonly kind: 'ob' | 'hazard'; readonly count: number } => part !== null);
+}
+
+function penaltyCountLabel(kind: 'ob' | 'hazard', count: number): string {
+  return fill(kind === 'ob' ? messages().penalty.ob : messages().penalty.hazard, { count });
 }
 
 function playingStrokes(score: ScorecardHoleScore): number {
@@ -839,11 +838,12 @@ function stripAddedPenalty(score: ScorecardHoleScore): ScorecardHoleScore {
 }
 
 function scoreCall(relative: number): string {
-  if (relative <= -2) return `이글 ${relativeScoreLabel(relative)}`;
-  if (relative === -1) return '버디 -1';
-  if (relative === 0) return '파';
-  if (relative === 1) return '보기 +1';
-  if (relative === 2) return '더블 +2';
+  const copy = messages();
+  if (relative <= -2) return fill(copy.score.eagle, { relative: relativeScoreLabel(relative) });
+  if (relative === -1) return copy.score.birdie;
+  if (relative === 0) return copy.score.par;
+  if (relative === 1) return copy.score.bogey;
+  if (relative === 2) return copy.score.double;
   return relativeScoreLabel(relative);
 }
 

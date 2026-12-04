@@ -1,4 +1,5 @@
 import { relativeScoreLabel } from './domain/scorecard';
+import { messages } from './i18n';
 import {
   buildScoreFlow,
   flowPipLabel,
@@ -27,7 +28,7 @@ export function ScoreFlow({ holes, playerId, selectedHole, onSelectHole }: Score
   return (
     <section className="score-flow" aria-label={scoreFlowLabel(points)}>
       <div className="score-flow-head">
-        <p className="score-flow-label">스코어 흐름</p>
+        <p className="score-flow-label">{messages().flow.label}</p>
         <strong className="score-flow-total">{flowTotalText(scoreFlowTotal(points))}</strong>
       </div>
       <svg

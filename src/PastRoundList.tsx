@@ -2,6 +2,7 @@ import { useRef } from 'react';
 
 import { relativeScoreLabel } from './domain/scorecard';
 import { formatFinishedRoundWhen, type FinishedRoundRecord } from './domain/scorecardHistory';
+import { fill, messages } from './i18n';
 
 export const historySelectHoldMs = 500;
 const holdMoveSlop = 10;
@@ -32,17 +33,17 @@ export function PastRoundList({
   const selected = new Set(selectedIds);
   return (
     <div className="history-list">
-      <p className="history-meta">항목을 누르면 그 라운드 스코어카드를 봅니다. 지금 라운드는 바뀌지 않습니다.</p>
+      <p className="history-meta">{messages().history.openHint}</p>
       {selecting ? (
-        <div className="history-select-bar" role="toolbar" aria-label="지난 기록 선택">
-          <p>{selectedIds.length}개 선택</p>
+        <div className="history-select-bar" role="toolbar" aria-label={messages().history.selectGroup}>
+          <p>{fill(messages().history.selected, { n: selectedIds.length })}</p>
           <div className="history-select-actions">
-            <button className="secondary-button" type="button" onClick={onSelectAll}>전체 선택</button>
-            <button className="danger-button" type="button" disabled={selectedIds.length === 0} onClick={onAskDelete}>선택 삭제</button>
-            <button className="secondary-button" type="button" onClick={onCancelSelection}>취소</button>
+            <button className="secondary-button" type="button" onClick={onSelectAll}>{messages().history.selectAll}</button>
+            <button className="danger-button" type="button" disabled={selectedIds.length === 0} onClick={onAskDelete}>{messages().history.deleteSelected}</button>
+            <button className="secondary-button" type="button" onClick={onCancelSelection}>{messages().history.cancel}</button>
           </div>
         </div>
-      ) : <p className="history-meta">길게 눌러 여러 개 선택</p>}
+      ) : <p className="history-meta">{messages().history.hold}</p>}
       <ol>
         {records.map((record) => (
           <li key={record.id}>
@@ -135,11 +136,11 @@ function HistoryRoundCard({
       {selecting ? <span className={selected ? 'history-check checked' : 'history-check'} aria-hidden="true">{selected ? '✓' : ''}</span> : null}
       <span className="history-round-body">
         <span className="history-when">{formatFinishedRoundWhen(record.finishedAt)}</span>
-        <strong className="clip">{record.courseName.trim() || record.roundName.trim() || '라운드'}</strong>
+        <strong className="clip">{record.courseName.trim() || record.roundName.trim() || messages().player.roundFallback}</strong>
         {record.players.map((player) => (
           <span className="stat-line" key={player.playerId}>
-            <span className="clip">{player.playerName || '플레이어'}</span>
-            <b>{player.totalStrokes}타 {relativeScoreLabel(player.totalRelative)}</b>
+            <span className="clip">{player.playerName || messages().player.fallback}</span>
+            <b>{fill(messages().history.strokes, { strokes: player.totalStrokes, relative: relativeScoreLabel(player.totalRelative) })}</b>
           </span>
         ))}
       </span>
