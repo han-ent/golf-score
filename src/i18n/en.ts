@@ -86,11 +86,11 @@ export const en: Messages = {
     memoPlaceholder: 'Drive, approach, putt',
   },
   penalty: {
-    ob: 'OB {count}',
-    hazard: 'Hazard {count}',
-    holeRef: 'hole {n}',
-    obSummary: '{prefix}OB {count} ({holes})',
-    hazardSummary: '{prefix}Hazard {count} ({holes})',
+    ob: 'OB ×{count}',
+    hazard: 'Hazard ×{count}',
+    holeRef: 'Hole {n}',
+    obSummary: '{prefix}OB ×{count} ({holes})',
+    hazardSummary: '{prefix}Hazard ×{count} ({holes})',
   },
   score: {
     manual: '{strokes} entered',

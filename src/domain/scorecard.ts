@@ -1,4 +1,4 @@
-import { fill, messages } from '../i18n';
+import { fill, getLocale, messages } from '../i18n';
 
 export const scorecardPlayerCountOptions = [1, 2, 3, 4] as const;
 export const defaultScorecardHoleCount = 18;
@@ -300,7 +300,8 @@ export function applyHoleMemoMutation(round: ScorecardRound, holeNumber: number,
     if (hole.holeNumber !== targetHoleNumber) {
       return hole;
     }
-    return { ...hole, memo, penalties: penaltiesFromMemo(memo, round.players, hole.penalties) };
+    const penalties = penaltiesFromMemo(memo, round.players, hole.penalties);
+    return { ...hole, penalties, memo: memoWithPenaltyCounts(memo, round.players, penalties) };
   });
 
   return stampRound({ ...round, holes }, now);
@@ -822,7 +823,8 @@ function penaltyParts(mark: Pick<HolePenaltyMark, 'ob' | 'hazard'> | undefined):
 }
 
 function penaltyCountLabel(kind: 'ob' | 'hazard', count: number): string {
-  return fill(kind === 'ob' ? messages().penalty.ob : messages().penalty.hazard, { count });
+  const stored = kind === 'ob' ? `OB ${count}회` : `해저드 ${count}회`;
+  return renderStoredPenaltyText(stored);
 }
 
 function playingStrokes(score: ScorecardHoleScore): number {
@@ -857,10 +859,82 @@ function coercePenalty(mark: { playerId: string; ob: unknown; hazard: unknown })
   return { playerId: mark.playerId, ob: coerceCount(mark.ob), hazard: coerceCount(mark.hazard) };
 }
 
-const penaltyLinePattern = /^(?:(.+?)\s+)?(OB|해저드)\s+(\d+)회\s*$/;
+const storedPenaltyLinePattern = /^(?:(.+?)\s+)?(OB|해저드)\s+(\d+)회(?:\s*\(([^)]*)\))?\s*$/;
+const renderedPenaltyLinePattern = /^(?:(.+?)\s+)?(OB|Hazard)\s+\u00d7(\d+)(?:\s*\(([^)]*)\))?\s*$/;
+
+type ParsedPenaltyLine = {
+  readonly prefix: string;
+  readonly kind: 'ob' | 'hazard';
+  readonly count: number;
+  readonly holes: readonly string[];
+};
+
+export function parseStoredPenaltyLine(line: string): ParsedPenaltyLine | null {
+  const trimmed = line.trim();
+  const stored = storedPenaltyLinePattern.exec(trimmed);
+  if (stored) {
+    return {
+      prefix: stored[1]?.trim() ?? '',
+      kind: stored[2] === 'OB' ? 'ob' : 'hazard',
+      count: Number(stored[3]),
+      holes: splitHoleList(stored[4]),
+    };
+  }
+  const rendered = renderedPenaltyLinePattern.exec(trimmed);
+  if (!rendered) return null;
+  return {
+    prefix: canonicalPlayerPrefix(rendered[1]?.trim() ?? ''),
+    kind: rendered[2] === 'OB' ? 'ob' : 'hazard',
+    count: Number(rendered[3]),
+    holes: splitHoleList(rendered[4]).map(canonicalHoleToken),
+  };
+}
+
+export function renderStoredPenaltyText(stored: string): string {
+  if (!stored || getLocale() === 'ko') return stored;
+  return stored
+    .split('\n')
+    .map((line) => line.split(' · ').map(renderPenaltySegment).join(' · '))
+    .join('\n');
+}
+
+function renderPenaltySegment(segment: string): string {
+  const parsed = parseStoredPenaltyLine(segment);
+  if (!parsed) return segment;
+  const copy = messages();
+  const label = fill(parsed.kind === 'ob' ? copy.penalty.ob : copy.penalty.hazard, { count: parsed.count });
+  const prefix = parsed.prefix ? `${renderPenaltyPrefix(parsed.prefix)} ` : '';
+  const holes = parsed.holes.length ? ` (${parsed.holes.map(renderHoleToken).join(', ')})` : '';
+  return `${prefix}${label}${holes}`;
+}
+
+function renderPenaltyPrefix(prefix: string): string {
+  const numbered = /^(\d+)번$/.exec(prefix);
+  return numbered ? fill(messages().penalty.holeRef, { n: numbered[1] ?? '' }) : prefix;
+}
+
+function renderHoleToken(token: string): string {
+  const numbered = /^(\d+)번$/.exec(token.trim());
+  return numbered ? fill(messages().penalty.holeRef, { n: numbered[1] ?? '' }) : token.trim();
+}
+
+function canonicalPlayerPrefix(prefix: string): string {
+  const hole = /^Hole\s+(\d+)$/.exec(prefix);
+  return hole ? `${hole[1]}번` : prefix;
+}
+
+function canonicalHoleToken(token: string): string {
+  const hole = /^Hole\s+(\d+)$/.exec(token.trim());
+  return hole ? `${hole[1]}번` : token.trim();
+}
+
+function splitHoleList(value: string | undefined): string[] {
+  if (!value) return [];
+  return value.split(',').map((item) => item.trim()).filter(Boolean);
+}
 
 export function userTypedHoleMemo(memo: string): string {
-  return memo.split('\n').map((line) => line.trim()).filter((line) => line && !penaltyLinePattern.test(line)).join('\n');
+  return memo.split('\n').map((line) => line.trim()).filter((line) => line && !parseStoredPenaltyLine(line)).join('\n');
 }
 
 function memoWithPenaltyCounts(memo: string, players: readonly ScorecardPlayer[], penalties: readonly HolePenaltyMark[]): string {
@@ -882,12 +956,12 @@ function penaltiesFromMemo(memo: string, players: readonly ScorecardPlayer[], ex
   const counts = new Map(players.map((player) => [player.id, { ob: 0, hazard: 0 }]));
   let sawLine = false;
   for (const line of memo.split('\n')) {
-    const match = penaltyLinePattern.exec(line.trim());
-    if (!match) continue;
+    const parsed = parseStoredPenaltyLine(line);
+    if (!parsed) continue;
     sawLine = true;
-    const named = match[1]?.trim();
-    const kind = match[2] === 'OB' ? 'ob' : 'hazard';
-    const count = clampInteger(Number(match[3]), 0, 20);
+    const named = parsed.prefix;
+    const kind = parsed.kind;
+    const count = clampInteger(parsed.count, 0, 20);
     const player = named
       ? players.find((candidate, index) => (candidate.name.trim() || `${index + 1}번`) === named)
       : players.length === 1 ? players[0] : undefined;

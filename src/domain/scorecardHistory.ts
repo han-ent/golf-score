@@ -1,5 +1,5 @@
 import { dateLocale, fill, messages, pick } from '../i18n';
-import { buildScorecardView, cloneScorecardRound, displayPlayerName, normalizeScorecardRoundPayload, type ScorecardRound } from './scorecard';
+import { buildScorecardView, cloneScorecardRound, displayPlayerName, normalizeScorecardRoundPayload, renderStoredPenaltyText, type ScorecardRound } from './scorecard';
 import { formatStatDelta, formatStatValue, reviewStatDefinition, reviewStatsFor, type ReviewStatUnit } from './reviewStats';
 import { type StorageLike } from './scorecardStorage';
 
@@ -239,13 +239,12 @@ export function formatPenaltyHoleSummary(round: ScorecardRound): string {
         hazardHoles.push(hole.holeNumber);
       }
     }
-    const copy = messages();
-    const prefix = multiple ? `${player.name.trim() || fill(copy.player.short, { n: index + 1 })} ` : '';
-    const holes = (numbers: readonly number[]) => numbers.map((hole) => fill(copy.penalty.holeRef, { n: hole })).join(', ');
-    if (ob > 0) parts.push(fill(copy.penalty.obSummary, { prefix, count: ob, holes: holes(obHoles) }));
-    if (hazard > 0) parts.push(fill(copy.penalty.hazardSummary, { prefix, count: hazard, holes: holes(hazardHoles) }));
+    const prefix = multiple ? `${player.name.trim() || `${index + 1}번`} ` : '';
+    const holes = (numbers: readonly number[]) => numbers.map((hole) => `${hole}번`).join(', ');
+    if (ob > 0) parts.push(`${prefix}OB ${ob}회 (${holes(obHoles)})`);
+    if (hazard > 0) parts.push(`${prefix}해저드 ${hazard}회 (${holes(hazardHoles)})`);
   });
-  return parts.join(' · ');
+  return renderStoredPenaltyText(parts.join(' · '));
 }
 
 export function appendScorecardHistory(storage: StorageLike | undefined, record: FinishedRoundRecord): boolean {
