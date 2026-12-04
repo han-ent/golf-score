@@ -1,10 +1,12 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 
 import { HistoryRoundSheet } from './HistoryRoundSheet';
 import { PastRoundList } from './PastRoundList';
 import { RoundSetupSheet } from './RoundSetupSheet';
 import { ScorecardGrid } from './ScorecardGrid';
+import { ScoreFlow } from './ScoreFlow';
+import { ScoreMoment } from './ScoreMoment';
 import { StatList } from './StatList';
 import {
   describeHoleScore,
@@ -19,7 +21,8 @@ import { formatStatValue, reviewStatDefinition, reviewStatIds, reviewStatsFor } 
 import { isRoundSetupDraftDirty, roundEditorFromDraft, roundSetupDraftFromRound, type RoundSetupDraft } from './roundSetup';
 import { useFieldPreferences } from './preferences';
 import { createScorecardExportPngBlob, createScorecardExportSvg, downloadScorecardExportPng, scorecardExportFileName, shareScorecardExportPng } from './scorecardExport';
-import { useScorecardController } from './useScorecardController';
+import { momentForRelative, prefersReducedScoreMotion, type ScoreMomentKind } from './scoreMoment';
+import { manualScoreInputFromDraft, onPuttScoreInput, scoreAfterOnGreenChoice, useScorecardController } from './useScorecardController';
 import { useScorecardSession } from './useScorecardSession';
 import { useViewportSheet } from './useViewportSheet';
 import { useWakeLock } from './useWakeLock';
@@ -57,6 +60,12 @@ export function App() {
   const [viewedHistoryId, setViewedHistoryId] = useState<string | null>(null);
   const [pendingHistoryId, setPendingHistoryId] = useState<string | null>(null);
   const [historySelection, setHistorySelection] = useState<readonly string[] | null>(null);
+  const [moment, setMoment] = useState<{ readonly id: number; readonly kind: ScoreMomentKind; readonly holeNumber: number } | null>(null);
+  useEffect(() => {
+    if (!moment) return undefined;
+    const timeout = window.setTimeout(() => setMoment(null), prefersReducedScoreMotion() ? 1400 : 780);
+    return () => window.clearTimeout(timeout);
+  }, [moment]);
   useViewportSheet(settingsOpen || confirmKind !== null || viewedHistoryId !== null);
   const controller = useScorecardController({ round, session });
   const memoOpen = memoState.hole === controller.holeNumber && memoState.open;
@@ -153,7 +162,32 @@ export function App() {
     setExportStatus('파일 다운로드를 요청했습니다. 카카오톡 인앱 브라우저에서는 아래 이미지를 길게 눌러 저장하는 방법이 더 안정적입니다.');
   }
 
+  function noteScore(strokes: number) {
+    const kind = momentForRelative(strokes - par);
+    if (!kind) {
+      setMoment(null);
+      return;
+    }
+    setMoment((current) => ({ id: (current?.id ?? 0) + 1, kind, holeNumber: controller.holeNumber }));
+  }
+
+  function changePutts(delta: number) {
+    if (!activePlayer) return;
+    const basePutts = currentScore?.entryMode === 'on-putt' && currentScore.putts !== undefined ? currentScore.putts : 2;
+    const onGreenShots = currentScore?.entryMode === 'on-putt' && currentScore.onGreenShots !== undefined ? currentScore.onGreenShots : 2;
+    controller.adjustPutts(activePlayer.id, delta);
+    noteScore(onPuttScoreInput(onGreenShots, basePutts + delta, false).strokes);
+  }
+
+  function choosePutts(choice: number) {
+    if (!activePlayer) return;
+    const onGreenShots = currentScore?.entryMode === 'on-putt' && currentScore.onGreenShots !== undefined ? currentScore.onGreenShots : 2;
+    controller.updatePutts(activePlayer.id, choice);
+    noteScore(onPuttScoreInput(onGreenShots, choice, false).strokes);
+  }
+
   function runConfirm() {
+    setMoment(null);
     if (confirmKind === 'reset') {
       setManualScoreDrafts({});
       setExportStatus(null);
@@ -254,8 +288,19 @@ export function App() {
       <section className="hole-entry" aria-labelledby="hole-input-title">
         <div className="title-row">
           <h1 id="hole-input-title">{controller.holeNumber}번 홀</h1>
-          <strong className="running-total">{activeReview?.completedHoles ? relativeScoreLabel(activeReview.totalRelative) : '—'}</strong>
+          <div className="running-total-wrap">
+            {moment && moment.holeNumber === controller.holeNumber ? <ScoreMoment key={moment.id} kind={moment.kind} /> : null}
+            <strong className="running-total">{activeReview?.completedHoles ? relativeScoreLabel(activeReview.totalRelative) : '—'}</strong>
+          </div>
         </div>
+        {activePlayer ? (
+          <ScoreFlow
+            holes={controller.roundView.holes}
+            playerId={activePlayer.id}
+            selectedHole={controller.holeNumber}
+            onSelectHole={controller.selectHole}
+          />
+        ) : null}
         <div className="par-choices" role="radiogroup" aria-label="이 홀의 파">
           {[3, 4, 5].map((choice) => (
             <button key={choice} type="button" role="radio" aria-checked={par === choice} onClick={() => session.updateHoleSetup(controller.holeNumber, { par: choice })}>
@@ -274,11 +319,22 @@ export function App() {
         ) : null}
         <p className="player-line">
           <span className="clip">{activePlayer ? displayPlayerName(activePlayer, activeIndex) : '1번'}</span>
-          <b>{activeCell?.main ?? '—'}</b>
+          <b className={moment && moment.holeNumber === controller.holeNumber ? 'moment-score' : undefined}>{activeCell?.main ?? '—'}</b>
         </p>
         <div className="quick-row" aria-label="한 번에 기록">
           {quickKinds.map(([kind, label]) => (
-            <button key={kind} type="button" aria-pressed={quickPressed(kind)} onClick={() => controller.recordQuickScore(kind)}>{label}</button>
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={quickPressed(kind)}
+              onClick={() => {
+                const quick = quickScoreForPar(par, kind);
+                controller.recordQuickScore(kind);
+                noteScore(onPuttScoreInput(quick.onGreenShots, quick.putts, false).strokes);
+              }}
+            >
+              {label}
+            </button>
           ))}
         </div>
         <p className="hint">{quickHint}</p>
@@ -293,7 +349,11 @@ export function App() {
                   key={choice}
                   type="button"
                   aria-pressed={currentScore?.onGreenShots === choice}
-                  onClick={() => controller.updateOnGreenShots(activePlayer.id, choice)}
+                  onClick={() => {
+                    const next = scoreAfterOnGreenChoice(choice, currentScore);
+                    controller.updateOnGreenShots(activePlayer.id, choice);
+                    noteScore(next.strokes);
+                  }}
                 >
                   {choice}
                 </button>
@@ -301,9 +361,9 @@ export function App() {
             </div>
             <p className="detail-label">펏</p>
             <div className="putt-stepper">
-              <button className="text-button" type="button" onClick={() => controller.adjustPutts(activePlayer.id, -1)} aria-label="퍼트 줄이기">−</button>
+              <button className="text-button" type="button" onClick={() => changePutts(-1)} aria-label="퍼트 줄이기">−</button>
               <strong className={puttsAssumed ? 'putt-value assumed' : 'putt-value'}>{puttValue}</strong>
-              <button className="text-button" type="button" onClick={() => controller.adjustPutts(activePlayer.id, 1)} aria-label="퍼트 늘리기">+</button>
+              <button className="text-button" type="button" onClick={() => changePutts(1)} aria-label="퍼트 늘리기">+</button>
             </div>
             <div className="choice-row putt-choices" role="group" aria-label="퍼트 1에서 4">
               {puttChoices.map((choice) => {
@@ -311,7 +371,7 @@ export function App() {
                 const assumedChip = !pressed && choice === puttValue && puttsAssumed;
                 const chipClass = pressed ? 'choice-chip active' : assumedChip ? 'choice-chip assumed' : 'choice-chip';
                 return (
-                  <button className={chipClass} key={choice} type="button" aria-pressed={pressed} onClick={() => controller.updatePutts(activePlayer.id, choice)}>
+                  <button className={chipClass} key={choice} type="button" aria-pressed={pressed} onClick={() => choosePutts(choice)}>
                     {choice}
                   </button>
                 );
@@ -321,8 +381,8 @@ export function App() {
             <div className="penalty-row">
               <button type="button" aria-pressed={(penalty?.ob ?? 0) > 0} onClick={() => session.updateHolePenalty(controller.holeNumber, activePlayer.id, 'ob', 1)}>OB</button>
               <button type="button" aria-pressed={(penalty?.hazard ?? 0) > 0} onClick={() => session.updateHolePenalty(controller.holeNumber, activePlayer.id, 'hazard', 1)}>해저드</button>
-              <button type="button" onClick={() => controller.updateHoleInOne(activePlayer.id)}>홀인원</button>
-              <button type="button" className="danger" onClick={() => controller.clearPlayerScore(activePlayer.id)}>지우기</button>
+              <button type="button" onClick={() => { controller.updateHoleInOne(activePlayer.id); noteScore(1); }}>홀인원</button>
+              <button type="button" className="danger" onClick={() => { controller.clearPlayerScore(activePlayer.id); setMoment(null); }}>지우기</button>
             </div>
             <p className="hint">OB·해저드는 타수에 더하지 않습니다. 누르면 이 홀 메모에 횟수가 늘고, 배지의 − 로 줄입니다.</p>
             {breakdown.badges.length || breakdown.summary ? (
@@ -355,6 +415,8 @@ export function App() {
                   const value = event.currentTarget.value;
                   setManualScoreDrafts((current) => ({ ...current, [manualDraftKey(activePlayer.id)]: value }));
                   controller.updateManualScore(activePlayer.id, value);
+                  const parsed = manualScoreInputFromDraft(value);
+                  if (parsed) noteScore(parsed.strokes);
                 }}
                 placeholder="예: 7"
               />
@@ -463,7 +525,7 @@ export function App() {
 
       <section className="export-card" aria-labelledby="export-title">
         <h2 id="export-title">스코어카드 내보내기</h2>
-        <p>전체 스코어카드, 라운드 리뷰, 홀 메모를 사진 한 장으로 만들어 카카오톡 등으로 내보냅니다.</p>
+        <p>코스, 총타, 파 대비, 전반·후반, 홀별 흐름을 사진 한 장으로 만들어 카카오톡 등으로 내보냅니다.</p>
         <div className="export-actions">
           <button className="primary-button" type="button" onClick={handleExportPng}>스코어카드 내보내기</button>
           <button className="secondary-button" type="button" onClick={() => setConfirmKind('clear')}>지금 라운드 지우기</button>

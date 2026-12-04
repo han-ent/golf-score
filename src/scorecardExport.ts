@@ -1,4 +1,5 @@
-import { buildScorecardView, displayPlayerName, relativeScoreLabel, visibleScoreTypeCounts, type ScorecardHoleView, type ScorecardPlayer, type ScorecardRound, type ScorecardRoundView } from './domain/scorecard';
+import { buildScorecardView, displayPlayerName, relativeScoreLabel, visibleScoreTypeCounts, type ScorecardHoleView, type ScorecardPlayer, type ScorecardPlayerReview, type ScorecardRound, type ScorecardRoundView } from './domain/scorecard';
+import { buildScoreFlow, scoreFlowPalette, type ScoreFlowTone } from './scoreFlow';
 
 export type ScorecardExportInput = {
   readonly roundName: string;
@@ -58,6 +59,9 @@ export function createScorecardExportSvg(input: ScorecardExportInput): string {
   const generatedAt = formatExportTimestamp(input.generatedAt);
   const parts: string[] = [];
   let y = 120;
+  const summary = renderShareSummary(input, y, width);
+  parts.push(summary.markup);
+  y += summary.height + sectionGap;
 
   nines.forEach((group, index) => {
     const nineLabel = index === 0 ? '전반' : '후반';
@@ -184,6 +188,261 @@ export function finishedRoundExportSource(record: FinishedRoundExportRecord): { 
       view: buildScorecardView(record.card),
     }),
   };
+}
+
+type SummaryPill = { readonly label: string; readonly tone: ScoreFlowTone };
+type SummaryColumn = { readonly label: string; readonly value: string; readonly sub: string };
+
+function renderShareSummary(input: ScorecardExportInput, y: number, width: number): { readonly markup: string; readonly height: number } {
+  const cardX = margin;
+  const cardW = width - margin * 2;
+  const cardTop = y;
+  const players = input.view.players;
+  const review = input.view.reviews[0];
+  const player = players[0];
+  const playerId = player?.id ?? '';
+  const nines = nineGroups(input.view.holes);
+  const hasBack = nines.length > 1;
+  const scored = Boolean(review && review.completedHoles > 0);
+  const headline = input.courseName.trim() || input.roundName.trim() || '필드 기록';
+  const roundName = input.roundName.trim();
+  const playerName = player ? displayPlayerName(player, 0) : '';
+  const meta = [roundName && roundName !== headline ? roundName : '', playerName].filter(Boolean).join(' · ');
+  const badgeW = 196;
+  const badgeH = players.length > 1 ? 124 : 112;
+  const badgeX = cardX + cardW - 24 - badgeW;
+  const badgeY = cardTop + 20;
+  const textX = cardX + 28;
+  const textMax = Math.max(80, badgeX - 16 - textX);
+  const courseFit = fitExportText(headline, textMax, 32, 18);
+  const metaFit = fitExportText(meta, textMax, 16, 12);
+  const dateFit = fitExportText(formatExportTimestamp(input.generatedAt), textMax, 14, 11);
+  const sheetX = cardX + 16;
+  const sheetW = cardW - 32;
+  const sheetPad = 20;
+  const innerX = sheetX + sheetPad;
+  const innerW = sheetW - sheetPad * 2;
+  const sheetTop = badgeY + badgeH + 16;
+  const splitH = 84;
+  const pills = summaryPills(review);
+  const pillRows = wrapPills(pills, innerW);
+  const pillRowH = 32;
+  const pillGap = 8;
+  const pillsH = pillRows.length === 0 ? 0 : pillRows.length * pillRowH + (pillRows.length - 1) * pillGap;
+  const statFit = fitExportText(summaryStatLine(review), innerW, 15, 12);
+  const statH = statFit.text ? 24 : 0;
+  const flow = buildScoreFlow(input.view.holes, playerId);
+  const stripRows = flow.length > 9 ? 2 : flow.length > 0 ? 1 : 0;
+  const stripCellH = 48;
+  const stripGap = 8;
+  const stripH = stripRows === 0 ? 0 : stripRows * stripCellH + (stripRows - 1) * stripGap;
+  const extras = players.slice(1);
+  const extraRowH = 28;
+  const extraH = extras.length === 0 ? 0 : 8 + extras.length * extraRowH;
+
+  let cursor = sheetPad + splitH + extraH;
+  const pillsY = sheetTop + cursor + (pillsH > 0 ? 12 : 0);
+  if (pillsH > 0) cursor += 12 + pillsH;
+  const statY = sheetTop + cursor + (statH > 0 ? 16 : 0);
+  if (statH > 0) cursor += 16 + statH;
+  const stripY = sheetTop + cursor + (stripH > 0 ? 12 : 0);
+  if (stripH > 0) cursor += 12 + stripH;
+  cursor += sheetPad;
+  const sheetH = cursor;
+  const creditBaseline = sheetTop + sheetH + 22;
+  const cardH = creditBaseline + 18 - cardTop;
+  const relative = scored && review ? review.totalRelative : null;
+  const badge = badgePalette(relative);
+  const parts: string[] = [
+    `<rect x="${cardX}" y="${cardTop}" width="${cardW}" height="${cardH}" rx="22" fill="${green}"/>`,
+    `<rect x="${cardX + 8}" y="${cardTop + 8}" width="${cardW - 16}" height="${cardH - 16}" rx="16" fill="none" stroke="#c6a15b" stroke-width="1.5"/>`,
+    placedText('라운드', textX, cardTop + 40, 13, '700', '#d7c4a2'),
+    placedText(courseFit.text, textX, cardTop + 78, courseFit.fontSize, '700', ivory),
+  ];
+  if (metaFit.text) parts.push(placedText(metaFit.text, textX, cardTop + 106, metaFit.fontSize, '600', ivory));
+  parts.push(placedText(dateFit.text, textX, metaFit.text ? cardTop + 128 : cardTop + 106, dateFit.fontSize, '600', '#e7efe9'));
+  parts.push(`<rect x="${badgeX}" y="${badgeY}" width="${badgeW}" height="${badgeH}" rx="18" fill="${badge.fill}" stroke="#c6a15b" stroke-width="2"/>`);
+  if (players.length > 1 && playerName) {
+    const badgeName = fitExportText(playerName, badgeW - 24, 13, 11);
+    parts.push(placedText(badgeName.text, badgeX + badgeW / 2, badgeY + 24, badgeName.fontSize, '700', badge.sub, 'middle'));
+  }
+  const badgeRelative = relative === null ? '—' : exportRelativeLabel(relative);
+  const badgeStrokes = scored && review ? `${review.totalStrokes}타` : '기록 전';
+  const relativeFit = fitExportText(badgeRelative, badgeW - 24, 40, 22);
+  parts.push(placedText(relativeFit.text, badgeX + badgeW / 2, badgeY + (players.length > 1 ? 72 : 62), relativeFit.fontSize, '700', badge.ink, 'middle'));
+  parts.push(placedText(badgeStrokes, badgeX + badgeW / 2, badgeY + (players.length > 1 ? 104 : 94), 16, '700', badge.sub, 'middle'));
+  parts.push(`<rect data-summary="share-card" x="${sheetX}" y="${sheetTop}" width="${sheetW}" height="${sheetH}" rx="16" fill="#ffffff"/>`);
+
+  const splitY = sheetTop + sheetPad;
+  const columns = summaryColumns(hasBack, review, nines, playerId);
+  const colW = Math.floor(innerW / Math.max(1, columns.length));
+  columns.forEach((column, index) => {
+    const x = innerX + index * colW;
+    parts.push(placedText(column.label, x + colW / 2, splitY + 18, 12, '700', brass, 'middle'));
+    parts.push(placedText(column.value, x + colW / 2, splitY + 52, 32, '700', ink, 'middle'));
+    parts.push(placedText(column.sub, x + colW / 2, splitY + 74, 14, '700', relativeInk(column.sub), 'middle'));
+  });
+  extras.forEach((extra, index) => {
+    const line = playerShareLine(extra, index + 1, hasBack, input.view.reviews[index + 1], nines, innerW);
+    parts.push(placedText(line, innerX, splitY + splitH + 8 + index * extraRowH + 18, 13, '700', ink));
+  });
+  pillRows.forEach((row, rowIndex) => {
+    let x = innerX;
+    const rowY = pillsY + rowIndex * (pillRowH + pillGap);
+    row.forEach((pill) => {
+      const palette = scoreFlowPalette[pill.tone];
+      const pillW = pillWidth(pill.label);
+      parts.push(`<rect x="${Math.round(x)}" y="${rowY}" width="${pillW}" height="${pillRowH}" rx="16" fill="${palette.fill}" stroke="${palette.stroke}" stroke-width="1"/>`);
+      parts.push(placedText(pill.label, x + pillW / 2, rowY + 21, 13, '700', palette.ink, 'middle'));
+      x += pillW + pillGap;
+    });
+  });
+  if (statFit.text) parts.push(placedText(statFit.text, innerX, statY + 16, statFit.fontSize, '600', ink));
+  if (flow.length > 0) {
+    const stripColumns = Math.min(9, flow.length);
+    const stripCellW = Math.floor((innerW - stripGap * (stripColumns - 1)) / stripColumns);
+    const groups = flow.length > 9 ? [flow.slice(0, 9), flow.slice(9)] : [flow];
+    const cells = groups.flatMap((group, rowIndex) => group.map((point, index) => {
+      const palette = scoreFlowPalette[point.tone];
+      const x = innerX + index * (stripCellW + stripGap);
+      const rowY = stripY + rowIndex * (stripCellH + stripGap);
+      const mark = point.relative === null ? '·' : relativeScoreLabel(point.relative);
+      return [
+        `<rect x="${x}" y="${rowY}" width="${stripCellW}" height="${stripCellH}" rx="8" fill="${palette.fill}" stroke="${palette.stroke}" stroke-width="1"/>`,
+        placedText(String(point.holeNumber), x + stripCellW / 2, rowY + 16, 11, '600', palette.ink, 'middle'),
+        placedText(mark, x + stripCellW / 2, rowY + 36, 16, '700', palette.ink, 'middle'),
+      ].join('');
+    }));
+    parts.push(`<g data-summary="hole-strip">${cells.join('')}</g>`);
+  }
+  parts.push(placedText('han-ent', cardX + cardW - 24, creditBaseline, 12, '600', '#e7efe9', 'end'));
+  return { markup: parts.filter(Boolean).join(''), height: cardH };
+}
+
+function summaryColumns(
+  hasBack: boolean,
+  review: ScorecardPlayerReview | undefined,
+  nines: readonly (readonly ScorecardHoleView[])[],
+  playerId: string,
+): readonly SummaryColumn[] {
+  const front = nines[0] ?? [];
+  const back = nines[1];
+  const scored = Boolean(review && review.completedHoles > 0);
+  const columns: SummaryColumn[] = [{
+    label: 'OUT',
+    value: playerNineStrokes(front, playerId),
+    sub: scored && review && review.frontHoles > 0 ? exportRelativeLabel(review.frontRelative) : '—',
+  }];
+  if (hasBack && back) {
+    columns.push({
+      label: 'IN',
+      value: playerNineStrokes(back, playerId),
+      sub: review && review.backHoles > 0 ? exportRelativeLabel(review.backRelative) : '—',
+    });
+  }
+  columns.push({
+    label: '합계',
+    value: scored && review ? `${review.totalStrokes}` : '—',
+    sub: scored && review ? exportRelativeLabel(review.totalRelative) : '—',
+  });
+  return columns;
+}
+
+function playerShareLine(
+  player: ScorecardPlayer,
+  index: number,
+  hasBack: boolean,
+  review: ScorecardPlayerReview | undefined,
+  nines: readonly (readonly ScorecardHoleView[])[],
+  maxWidth: number,
+): string {
+  const figures = summaryColumns(hasBack, review, nines, player.id).map((column) => `${column.label} ${column.value} ${column.sub}`).join('  ');
+  const figureWidth = estimateExportTextWidth(figures, 13);
+  const name = fitExportText(displayPlayerName(player, index), Math.max(48, maxWidth - figureWidth - 12), 13, 11);
+  const line = `${name.text}  ${figures}`;
+  return estimateExportTextWidth(line, 13) <= maxWidth ? line : fitExportText(line, maxWidth, 13, 11).text;
+}
+
+function playerNineStrokes(holes: readonly ScorecardHoleView[], playerId: string): string {
+  return sumDefined(holes.map((hole) => strokesFor(hole, playerId)));
+}
+
+function summaryPills(review: ScorecardPlayerReview | undefined): readonly SummaryPill[] {
+  if (!review || review.completedHoles === 0) return [];
+  const counts = review.scoreTypeCounts;
+  const pills: SummaryPill[] = [];
+  if (counts.eagleOrBetter > 0) pills.push({ label: `이글 ${counts.eagleOrBetter}`, tone: 'eagle' });
+  pills.push({ label: `버디 ${counts.birdie}`, tone: 'birdie' });
+  pills.push({ label: `파 ${counts.par}`, tone: 'par' });
+  pills.push({ label: `보기 ${counts.bogey}`, tone: 'bogey' });
+  if (counts.doubleBogey > 0) pills.push({ label: `더블 ${counts.doubleBogey}`, tone: 'double' });
+  if (counts.tripleOrWorse > 0) pills.push({ label: `트리플 ${counts.tripleOrWorse}`, tone: 'worse' });
+  return pills;
+}
+
+function summaryStatLine(review: ScorecardPlayerReview | undefined): string {
+  if (!review || review.completedHoles === 0) return '';
+  const bits: string[] = [];
+  if (review.averagePutts !== null) bits.push(`평균 펏 ${review.averagePutts}`);
+  if (review.girRate !== null) bits.push(`파온율 ${formatPercent(review.girRate)}`);
+  if (review.onePuttCount > 0) bits.push(`1펏 ${review.onePuttCount}`);
+  if (review.threePuttCount > 0) bits.push(`3펏 ${review.threePuttCount}`);
+  return bits.join(' · ');
+}
+
+function wrapPills(pills: readonly SummaryPill[], maxWidth: number): SummaryPill[][] {
+  const rows: SummaryPill[][] = [];
+  let current: SummaryPill[] = [];
+  let used = 0;
+  for (const pill of pills) {
+    const width = pillWidth(pill.label);
+    const next = current.length === 0 ? width : used + 8 + width;
+    if (current.length > 0 && next > maxWidth) {
+      rows.push(current);
+      current = [pill];
+      used = width;
+    } else {
+      current.push(pill);
+      used = next;
+    }
+  }
+  if (current.length > 0) rows.push(current);
+  return rows;
+}
+
+function pillWidth(label: string): number {
+  return Math.ceil(estimateExportTextWidth(label, 13) + 22);
+}
+
+function badgePalette(relative: number | null): { readonly fill: string; readonly ink: string; readonly sub: string } {
+  if (relative === null) return { fill: ivory, ink: muted, sub: muted };
+  if (relative < 0) return { fill: '#10261f', ink: '#f3efe6', sub: '#d7c4a2' };
+  if (relative > 0) return { fill: '#e7d3a4', ink: '#2a2416', sub: '#5c4318' };
+  return { fill: '#f7f1e4', ink: green, sub: green };
+}
+
+function relativeInk(label: string): string {
+  if (label === '—') return muted;
+  if (label.startsWith('-')) return '#1e3d32';
+  if (label.startsWith('+')) return '#8d3b3b';
+  return green;
+}
+
+function placedText(
+  value: string,
+  x: number,
+  y: number,
+  size: number,
+  weight: string,
+  fill: string,
+  anchor: 'start' | 'middle' | 'end' = 'start',
+): string {
+  if (!value) return '';
+  return `<text x="${formatSvgNumber(x)}" y="${formatSvgNumber(y)}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" fill="${fill}">${escapeXml(value)}</text>`;
+}
+
+function formatSvgNumber(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
 function nineBlockHeight(playerCount: number): number {
@@ -593,6 +852,10 @@ async function svgToPngBlob(svg: string): Promise<Blob | null> {
     if (!context) {
       return null;
     }
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    context.fillStyle = ivory;
+    context.fillRect(0, 0, pixelSize.width, pixelSize.height);
     context.drawImage(image, 0, 0, pixelSize.width, pixelSize.height);
     return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, pngMimeType));
   } finally {

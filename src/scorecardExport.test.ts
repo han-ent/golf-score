@@ -74,6 +74,8 @@ describe('scorecard PNG export source', () => {
         expect(svg).toContain('한영석');
         expect(svg).toContain('OUT');
         expect(svg).toContain('합계');
+        expect(svg).toContain('han-ent');
+        expect(svg).toContain('data-summary="hole-strip"');
         expect(svg.includes('IN')).toBe(holeCount === 18);
         expect(svg).not.toContain('1번 플…');
       }
@@ -177,6 +179,43 @@ describe('scorecard PNG export source', () => {
       expect(svg).not.toContain('>15H 해저드 1회</text>');
       expect(svg).not.toContain('Enjoy!');
     }
+  });
+
+  it('prints a share summary with course, strokes, OUT/IN, score types, putts, a hole strip, and han-ent', () => {
+    let round = createDefaultScorecardRound({ holeCount: 18, now: '2026-06-27T00:00:00.000Z' });
+    round = { ...round, courseName: '남서울', roundName: '토요일', players: [{ id: 'player-1', name: '영석' }] };
+    round = applyHoleScoreMutation(round, 1, 'player-1', { strokes: 3, entryMode: 'on-putt', onGreenShots: 1, putts: 2 });
+    round = applyHoleScoreMutation(round, 2, 'player-1', { strokes: 4, entryMode: 'on-putt', onGreenShots: 2, putts: 2 });
+    round = applyHoleScoreMutation(round, 3, 'player-1', { strokes: 5, entryMode: 'on-putt', onGreenShots: 3, putts: 2 });
+    round = applyHoleScoreMutation(round, 4, 'player-1', { strokes: 2, entryMode: 'on-putt', onGreenShots: 1, putts: 1 });
+    round = applyHoleScoreMutation(round, 10, 'player-1', { strokes: 4, entryMode: 'on-putt', onGreenShots: 2, putts: 2 });
+
+    const svg = createScorecardExportSvg({
+      roundName: round.roundName,
+      courseName: round.courseName,
+      generatedAt: '2026-06-27T00:00:00.000Z',
+      view: buildScorecardView(round),
+    });
+
+    expect(svg).toContain('data-summary="share-card"');
+    expect(svg).toContain('data-summary="hole-strip"');
+    expect(svg).toContain('남서울');
+    expect(svg).toContain('영석');
+    expect(svg).toContain('>OUT<');
+    expect(svg).toContain('>IN<');
+    expect(svg).toContain('버디');
+    expect(svg).toContain('보기');
+    expect(svg).toContain('이글');
+    expect(svg).toContain('평균 펏');
+    expect(svg).toContain('han-ent');
+    expect(svg).toContain('fill="#ffffff"');
+    expect(svg).not.toContain('linearGradient');
+    expect(svg).not.toContain('스코어카드');
+    expect(svg).not.toContain('Enjoy!');
+    expect(svg).not.toContain('FunGolf');
+    expect(scorecardExportPixelRatio).toBe(2);
+    expect(svg).toContain(`width="${scorecardExportCanvasWidth}"`);
+    expect(svgHeight(svg)).toBeGreaterThanOrEqual(lowestRectBottom(svg) + 24);
   });
 
   it('cannot rebuild a scorecard image from a summary-only history record', () => {
