@@ -33,7 +33,7 @@ describe('simple scorecard static guardrails', () => {
     expect(html).toContain('골프 스코어');
     expect(html).toContain('Enjoy!');
     expect(html).not.toContain('FunGolf');
-    expect(readRepoFile('src/App.tsx')).toContain('이 기기에 저장됨');
+    expect(readRepoFile('src/i18n/ko.ts')).toContain('이 기기에 저장됨');
     expect(html).toContain('다음 홀');
     expect(html).toContain('스코어카드');
     expect(html).toContain('홀 메모');
@@ -89,8 +89,10 @@ describe('simple scorecard static guardrails', () => {
     const product = styles.match(/\.product \{[^}]+\}/)?.[0] ?? '';
     const enjoy = styles.match(/\.product-enjoy \{[^}]+\}/)?.[0] ?? '';
 
-    expect(app).toContain('className="product-name">골프 스코어');
-    expect(app).toContain('className="product-enjoy">Enjoy!');
+    expect(app).toContain('className="product-name"');
+    expect(app).toContain('className="product-enjoy"');
+    expect(readRepoFile('src/i18n/ko.ts')).toContain("name: '골프 스코어'");
+    expect(readRepoFile('src/i18n/ko.ts')).toContain("enjoy: 'Enjoy!'");
     expect(product).toContain('gap: var(--space-2)');
     expect(enjoy).toContain('color: var(--brass)');
     expect(enjoy).toContain('font-size: 12px');
@@ -108,7 +110,8 @@ describe('simple scorecard static guardrails', () => {
     const appSource = readRepoFile('src/App.tsx');
     const gridSource = readRepoFile('src/ScorecardGrid.tsx');
 
-    expect(appSource).toContain('다음 홀');
+    expect(readRepoFile('src/i18n/ko.ts')).toContain('다음 홀');
+    expect(appSource).toContain('advanceHole');
     expect(appSource).toContain('aria-checked');
     expect(appSource).toContain('role="radio"');
     expect(gridSource).toContain('aria-selected');
@@ -120,8 +123,9 @@ describe('simple scorecard static guardrails', () => {
     const appSource = readRepoFile('src/App.tsx');
     const styles = readRepoFile('src/styles.css');
 
-    expect(appSource).toContain('이미지를 길게 눌러 저장/공유');
-    expect(appSource).toContain('Chrome 또는 Safari');
+    expect(readRepoFile('src/i18n/ko.ts')).toContain('이미지를 길게 눌러 저장/공유');
+    expect(readRepoFile('src/i18n/ko.ts')).toContain('Chrome 또는 Safari');
+    expect(appSource).toContain('export-preview');
     expect(styles).toContain('.export-preview');
     expect(styles).toContain('object-fit: contain');
   });

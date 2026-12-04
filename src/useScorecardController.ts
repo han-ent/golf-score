@@ -6,6 +6,7 @@ import {
   maximumScorecardStrokes,
   quickScoreForPar,
   relativeScoreLabel,
+  renderStoredPenaltyText,
   scoreForPlayer,
   type QuickScoreKind,
   type ScorecardHoleScoreInput,
@@ -60,7 +61,9 @@ export function useScorecardController({ round, session }: ScorecardControllerOp
   }
 
   function memoInputValue(targetHoleNumber = holeNumber): string {
-    return memoDraftsByHole[targetHoleNumber] ?? holeForNumber(round, targetHoleNumber).memo;
+    const draft = memoDraftsByHole[targetHoleNumber];
+    if (draft !== undefined) return draft;
+    return renderStoredPenaltyText(holeForNumber(round, targetHoleNumber).memo);
   }
 
   function updateMemoDraft(targetHoleNumber: number, value: string) {

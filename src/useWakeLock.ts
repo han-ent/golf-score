@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 
+import { messages } from './i18n';
+
 type WakeLockHandle = { release: () => Promise<void>; addEventListener?: (type: 'release', listener: () => void) => void };
 type WakeLockStatus = 'idle' | 'on' | 'unsupported' | 'failed';
-
-const unsupportedMessage = '이 브라우저는 화면 켜 두기를 지원하지 않습니다. 기기의 자동 잠금을 늘려 주세요.';
-const failedMessage = '화면 켜 두기에 실패했습니다. 기기의 자동 잠금을 늘려 주세요.';
 
 export function useWakeLock(enabled: boolean): { readonly active: boolean; readonly message: string | null } {
   const [status, setStatus] = useState<WakeLockStatus>('idle');
@@ -75,5 +74,6 @@ export function useWakeLock(enabled: boolean): { readonly active: boolean; reado
   if (status === 'on') {
     return { active: true, message: null };
   }
-  return { active: false, message: status === 'unsupported' ? unsupportedMessage : failedMessage };
+  const copy = messages().wake;
+  return { active: false, message: status === 'unsupported' ? copy.unsupported : copy.failed };
 }

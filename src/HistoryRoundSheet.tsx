@@ -7,6 +7,7 @@ import { buildScorecardView, displayPlayerName, relativeScoreLabel, userTypedHol
 import { formatFinishedRoundWhen, formatPenaltyHoleSummary, type FinishedRoundRecord } from './domain/scorecardHistory';
 import { reviewStatsFor } from './domain/reviewStats';
 import { createScorecardExportPngBlob, downloadScorecardExportPng, finishedRoundExportSource, shareScorecardExportPng } from './scorecardExport';
+import { fill, messages, type ExportPhase } from './i18n';
 
 const playerTones = ['#1e3d32', '#8d7344', '#3e5c4e', '#6d5a38'] as const;
 
@@ -24,18 +25,20 @@ type ExportPreview = {
 
 export function HistoryRoundSheet({ record, onClose, onDelete }: HistoryRoundSheetProps) {
   const [exporting, setExporting] = useState(false);
-  const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [exportPhase, setExportPhase] = useState<ExportPhase | null>(null);
   const [exportPreview, setExportPreview] = useState<ExportPreview | null>(null);
   const exportResultRef = useRef<HTMLDivElement>(null);
-  const title = record.courseName.trim() || record.roundName.trim() || '지난 라운드';
+  const copy = messages();
+  const exportStatus = exportPhase ? copy.export[exportPhase] : null;
+  const title = record.courseName.trim() || record.roundName.trim() || copy.history.title;
   const canExport = record.card !== undefined;
 
   useEffect(() => {
-    if (!exportStatus && !exportPreview) {
+    if (!exportPhase && !exportPreview) {
       return;
     }
     exportResultRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [exportStatus, exportPreview]);
+  }, [exportPhase, exportPreview]);
 
   async function handleExport() {
     const prepared = finishedRoundExportSource(record);
@@ -44,29 +47,29 @@ export function HistoryRoundSheet({ record, onClose, onDelete }: HistoryRoundShe
     }
     setExportPreview(null);
     setExporting(true);
-    setExportStatus('스코어카드 사진을 만드는 중입니다.');
+    setExportPhase('making');
     const blob = await createScorecardExportPngBlob(prepared.svg);
     setExporting(false);
     if (!blob) {
-      setExportStatus('이 브라우저에서는 스코어카드 사진을 만들 수 없습니다.');
+      setExportPhase('unsupported');
       return;
     }
     const shareResult = await shareScorecardExportPng(prepared.fileName, blob);
     if (shareResult.ok) {
-      setExportStatus('내보내기 메뉴를 열었습니다. 카카오톡 나에게 보내기 등 원하는 앱을 선택해 주세요.');
+      setExportPhase('opened');
       return;
     }
     if (shareResult.reason === 'share-cancelled') {
-      setExportStatus('내보내기를 취소했습니다.');
+      setExportPhase('cancelled');
       return;
     }
     try {
       const source = await blobToDataUrl(blob);
       setExportPreview({ source, fileName: prepared.fileName, blob });
-      setExportStatus('이 브라우저에서는 내보내기 메뉴가 제한되어 아래 미리보기를 만들었습니다.');
+      setExportPhase('previewReady');
     } catch {
       downloadScorecardExportPng(prepared.fileName, blob);
-      setExportStatus('파일 다운로드를 요청했습니다. 인앱 브라우저에서는 저장 위치가 표시되지 않을 수 있습니다.');
+      setExportPhase('downloadLimited');
     }
   }
 
@@ -75,7 +78,7 @@ export function HistoryRoundSheet({ record, onClose, onDelete }: HistoryRoundShe
       return;
     }
     downloadScorecardExportPng(exportPreview.fileName, exportPreview.blob);
-    setExportStatus('파일 다운로드를 요청했습니다. 카카오톡 인앱 브라우저에서는 아래 이미지를 길게 눌러 저장하는 방법이 더 안정적입니다.');
+    setExportPhase('downloadHold');
   }
 
   const card = record.card;
@@ -89,22 +92,22 @@ export function HistoryRoundSheet({ record, onClose, onDelete }: HistoryRoundShe
       <div className="sheet history-sheet" role="dialog" aria-modal="true" aria-labelledby="history-view-title">
         <div className="history-viewer-bar">
           <h2 id="history-view-title" className="clip">{title}</h2>
-          <button className="text-button" type="button" onClick={onClose}>닫기</button>
+          <button className="text-button" type="button" onClick={onClose}>{copy.history.close}</button>
         </div>
         <div className="sheet-body">
-          <p className="history-meta">{formatFinishedRoundWhen(record.finishedAt)} · 읽기 전용입니다. 지금 라운드는 바뀌지 않습니다.</p>
+          <p className="history-meta">{fill(copy.history.readonly, { when: formatFinishedRoundWhen(record.finishedAt) })}</p>
           {record.roundName.trim() && record.courseName.trim() ? <p className="history-meta">{record.roundName.trim()}</p> : null}
           <div className="history-totals">
             {(view ? view.reviews : []).map((review, index) => (
               <div className="stat-line" key={review.playerId}>
                 <span className="clip">{playerName(record, card, review.playerId, index)}</span>
-                <b>{review.completedHoles ? `${review.totalStrokes}타 ${relativeScoreLabel(review.totalRelative)}` : '—'}</b>
+                <b>{review.completedHoles ? fill(copy.history.strokes, { strokes: review.totalStrokes, relative: relativeScoreLabel(review.totalRelative) }) : '—'}</b>
               </div>
             ))}
             {view ? null : record.players.map((player) => (
               <div className="stat-line" key={player.playerId}>
-                <span className="clip">{player.playerName || '플레이어'}</span>
-                <b>{player.totalStrokes}타 {relativeScoreLabel(player.totalRelative)}</b>
+                <span className="clip">{player.playerName || copy.player.fallback}</span>
+                <b>{fill(copy.history.strokes, { strokes: player.totalStrokes, relative: relativeScoreLabel(player.totalRelative) })}</b>
               </div>
             ))}
           </div>
@@ -112,7 +115,7 @@ export function HistoryRoundSheet({ record, onClose, onDelete }: HistoryRoundShe
             <div className="history-scorecard">
               {frontHoles.length ? (
                 <section>
-                  <p className="detail-label">전반</p>
+                  <p className="detail-label">{copy.grid.front}</p>
                   <ScorecardNineGrid
                     holeNumbers={frontHoles}
                     players={view.players}
@@ -120,13 +123,13 @@ export function HistoryRoundSheet({ record, onClose, onDelete }: HistoryRoundShe
                     displayPlayerName={(player, index) => playerName(record, card, player.id, index)}
                     playerStyle={playerStyle}
                     subtotalLabel="OUT"
-                    ariaLabel="전반 스코어카드"
+                    ariaLabel={copy.grid.frontCard}
                   />
                 </section>
               ) : null}
               {backHoles.length ? (
                 <section>
-                  <p className="detail-label">후반</p>
+                  <p className="detail-label">{copy.grid.back}</p>
                   <ScorecardNineGrid
                     holeNumbers={backHoles}
                     players={view.players}
@@ -134,7 +137,7 @@ export function HistoryRoundSheet({ record, onClose, onDelete }: HistoryRoundShe
                     displayPlayerName={(player, index) => playerName(record, card, player.id, index)}
                     playerStyle={playerStyle}
                     subtotalLabel="IN"
-                    ariaLabel="후반 스코어카드"
+                    ariaLabel={copy.grid.backCard}
                   />
                 </section>
               ) : null}
@@ -143,10 +146,15 @@ export function HistoryRoundSheet({ record, onClose, onDelete }: HistoryRoundShe
                   const review = view.reviews[index];
                   const out = nineTotal(view, frontHoles, player.id);
                   const inn = nineTotal(view, backHoles, player.id);
-                  const total = review?.completedHoles ? `${review.totalStrokes}타 ${relativeScoreLabel(review.totalRelative)}` : '—';
+                  const total = review?.completedHoles ? fill(copy.history.strokes, { strokes: review.totalStrokes, relative: relativeScoreLabel(review.totalRelative) }) : '—';
                   return (
                     <p key={player.id}>
-                      {playerName(record, card, player.id, index)} OUT {out}{backHoles.length ? ` · IN ${inn}` : ''} · 합계 {total}
+                      {fill(copy.history.outIn, {
+                        name: playerName(record, card, player.id, index),
+                        out,
+                        back: backHoles.length ? fill(copy.history.backPart, { inn }) : '',
+                        total,
+                      })}
                     </p>
                   );
                 })}
@@ -154,19 +162,19 @@ export function HistoryRoundSheet({ record, onClose, onDelete }: HistoryRoundShe
               {penaltySummary ? <p className="history-meta">{penaltySummary}</p> : null}
               {notes.length ? (
                 <div>
-                  {notes.map((note) => <p className="history-meta" key={note.holeNumber}>{note.holeNumber}번 {note.text}</p>)}
+                  {notes.map((note) => <p className="history-meta" key={note.holeNumber}>{fill(copy.history.note, { n: note.holeNumber, text: note.text })}</p>)}
                 </div>
               ) : null}
             </div>
-          ) : <p className="history-meta">이 기록은 합계만 남아 있습니다. 홀별 파·타수·퍼트가 없어 스코어카드 사진은 만들 수 없습니다. 이후에 마친 라운드부터 볼 수 있고 내보낼 수 있습니다.</p>}
+          ) : <p className="history-meta">{copy.history.totalsOnly}</p>}
           {view ? (
             <div>
-              <h3>라운드 리뷰</h3>
+              <h3>{copy.review.title}</h3>
               {view.reviews.map((review) => (
                 <StatList
                   key={review.playerId}
                   listId={`history-view-${record.id}-${review.playerId}`}
-                  label={`${review.playerName || '플레이어'} 기록`}
+                  label={fill(copy.player.record, { name: review.playerName || copy.player.fallback })}
                   rows={reviewStatsFor(review).map((stat) => ({
                     id: stat.id,
                     label: stat.label,
@@ -182,12 +190,12 @@ export function HistoryRoundSheet({ record, onClose, onDelete }: HistoryRoundShe
             <div className="history-export-result" ref={exportResultRef}>
               {exportStatus ? <p className="status-text">{exportStatus}</p> : null}
               {exportPreview ? (
-                <div className="export-preview" aria-label="스코어카드 이미지 미리보기">
-                  <img src={exportPreview.source} alt="내보낼 스코어카드 미리보기" />
-                  <p>카카오톡 인앱 브라우저에서 다운로드 파일이 안 보이면, 이미지를 길게 눌러 저장/공유하세요. 계속 안 되면 우측 상단 메뉴에서 Chrome 또는 Safari로 열어 다시 내보내면 안정적입니다.</p>
+                <div className="export-preview" aria-label={copy.export.previewGroup}>
+                  <img src={exportPreview.source} alt={copy.export.previewAlt} />
+                  <p>{copy.export.previewHelp}</p>
                   <div className="export-actions">
-                    <button className="secondary-button" type="button" onClick={downloadExportPreview}>파일 다운로드</button>
-                    <button className="secondary-button" type="button" onClick={() => setExportPreview(null)}>미리보기 닫기</button>
+                    <button className="secondary-button" type="button" onClick={downloadExportPreview}>{copy.export.download}</button>
+                    <button className="secondary-button" type="button" onClick={() => setExportPreview(null)}>{copy.export.closePreview}</button>
                   </div>
                 </div>
               ) : null}
@@ -196,9 +204,9 @@ export function HistoryRoundSheet({ record, onClose, onDelete }: HistoryRoundShe
         </div>
         <div className="sheet-actions">
           {canExport ? (
-            <button className="primary-button" type="button" disabled={exporting} onClick={handleExport}>스코어카드 내보내기</button>
+            <button className="primary-button" type="button" disabled={exporting} onClick={handleExport}>{copy.export.action}</button>
           ) : null}
-          <button className="danger-button" type="button" onClick={onDelete}>이 기록 삭제</button>
+          <button className="danger-button" type="button" onClick={onDelete}>{copy.history.deleteOne}</button>
         </div>
       </div>
     </div>
@@ -229,7 +237,7 @@ function playerName(record: FinishedRoundRecord, card: ScorecardRound | undefine
     return saved.playerName.trim();
   }
   const player = card?.players[index];
-  return player ? displayPlayerName(player, index) : `${index + 1}번`;
+  return player ? displayPlayerName(player, index) : fill(messages().player.short, { n: index + 1 });
 }
 
 function nineTotal(view: ReturnType<typeof buildScorecardView>, holeNumbers: readonly number[], playerId: string): string {

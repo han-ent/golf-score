@@ -1,3 +1,5 @@
+import { fill, getLocale, messages } from '../i18n';
+
 export const scorecardPlayerCountOptions = [1, 2, 3, 4] as const;
 export const defaultScorecardHoleCount = 18;
 export const maximumScorecardStrokes = 20;
@@ -298,7 +300,8 @@ export function applyHoleMemoMutation(round: ScorecardRound, holeNumber: number,
     if (hole.holeNumber !== targetHoleNumber) {
       return hole;
     }
-    return { ...hole, memo, penalties: penaltiesFromMemo(memo, round.players, hole.penalties) };
+    const penalties = penaltiesFromMemo(memo, round.players, hole.penalties);
+    return { ...hole, penalties, memo: memoWithPenaltyCounts(memo, round.players, penalties) };
   });
 
   return stampRound({ ...round, holes }, now);
@@ -368,7 +371,7 @@ export type ScorecardHoleScoreInput =
   | { readonly strokes: 1; readonly entryMode: 'hio'; readonly onGreenShots: 1; readonly putts: 0; readonly holeInOne: true };
 
 export function penaltyBadgeText(mark: Pick<HolePenaltyMark, 'ob' | 'hazard'> | undefined): string {
-  return penaltyParts(mark).map((part) => `${part.label} ${part.count}회`).join(' · ');
+  return penaltyParts(mark).map((part) => penaltyCountLabel(part.kind, part.count)).join(' · ');
 }
 
 export type HoleScoreBreakdown = {
@@ -379,7 +382,8 @@ export type HoleScoreBreakdown = {
 };
 
 export function describeHoleScore(par: number, score: ScorecardHoleScore | undefined, penalty: HolePenaltyMark | undefined): HoleScoreBreakdown {
-  const badges = penaltyParts(penalty).map((part) => `${part.label} ${part.count}회`);
+  const copy = messages();
+  const badges = penaltyParts(penalty).map((part) => penaltyCountLabel(part.kind, part.count));
   if (!score) {
     return { strokes: null, relativeLabel: '—', badges, summary: badges.join(' · ') };
   }
@@ -390,7 +394,7 @@ export function describeHoleScore(par: number, score: ScorecardHoleScore | undef
   const call = scoreCall(relative);
   const marks = badges.join(' · ');
   if (score.entryMode === 'manual') {
-    return { strokes, relativeLabel, badges, summary: [`직접 ${strokes}타`, call, marks].filter(Boolean).join(' · ') };
+    return { strokes, relativeLabel, badges, summary: [fill(copy.score.manual, { strokes }), call, marks].filter(Boolean).join(' · ') };
   }
 
   const onGreenShots = score.onGreenShots ?? 0;
@@ -399,7 +403,7 @@ export function describeHoleScore(par: number, score: ScorecardHoleScore | undef
     strokes,
     relativeLabel,
     badges,
-    summary: [`${onGreenShots}온 + ${putts}펏 = ${strokes}타`, call, marks].filter(Boolean).join(' · '),
+    summary: [fill(copy.score.onPutt, { on: onGreenShots, putts, strokes }), call, marks].filter(Boolean).join(' · '),
   };
 }
 
@@ -413,7 +417,7 @@ export function quickScoreForPar(par: number, kind: QuickScoreKind): { readonly 
 
 export function scorecardPlayerLabel(player: ScorecardPlayer, index: number): string {
   const name = player.name.trim();
-  return name || `${index + 1}번`;
+  return name || fill(messages().player.short, { n: index + 1 });
 }
 
 export function visibleScoreTypeCounts(counts: ScoreTypeCounts): readonly { readonly key: keyof ScoreTypeCounts; readonly label: string; readonly count: number }[] {
@@ -463,19 +467,11 @@ export function relativeScoreLabel(relativeScore: number): string {
 }
 
 export function scoreTypeLabel(key: keyof ScoreTypeCounts): string {
-  const labels: Record<keyof ScoreTypeCounts, string> = {
-    eagleOrBetter: '이글 이하',
-    birdie: '버디',
-    par: '파',
-    bogey: '보기',
-    doubleBogey: '더블보기',
-    tripleOrWorse: '트리플 이상',
-  };
-  return labels[key];
+  return messages().scoreType[key];
 }
 
 export function displayPlayerName(player: ScorecardPlayer, index: number): string {
-  return player.name.trim() || `${index + 1}번 플레이어`;
+  return player.name.trim() || fill(messages().player.full, { n: index + 1 });
 }
 
 function buildPlayerReview(round: ScorecardRound, player: ScorecardPlayer): ScorecardPlayerReview {
@@ -667,7 +663,7 @@ function cellViewForScore(
     playerId,
     holeNumber,
     main: relativeScoreLabel(relative),
-    sub: score.entryMode === 'manual' ? '' : `온 ${score.onGreenShots ?? 0} · 펏 ${score.putts ?? 0}`,
+    sub: score.entryMode === 'manual' ? '' : fill(messages().score.cell, { on: score.onGreenShots ?? 0, putts: score.putts ?? 0 }),
     badge,
   };
 }
@@ -816,14 +812,19 @@ function sortPenalties(players: readonly ScorecardPlayer[]) {
   return (left: HolePenaltyMark, right: HolePenaltyMark) => (order.get(left.playerId) ?? 99) - (order.get(right.playerId) ?? 99);
 }
 
-function penaltyParts(mark: Pick<HolePenaltyMark, 'ob' | 'hazard'> | undefined): readonly { readonly label: string; readonly count: number }[] {
+function penaltyParts(mark: Pick<HolePenaltyMark, 'ob' | 'hazard'> | undefined): readonly { readonly kind: 'ob' | 'hazard'; readonly count: number }[] {
   if (!mark) {
     return [];
   }
   return [
-    mark.ob > 0 ? { label: 'OB', count: mark.ob } : null,
-    mark.hazard > 0 ? { label: '해저드', count: mark.hazard } : null,
-  ].filter((part): part is { readonly label: string; readonly count: number } => part !== null);
+    mark.ob > 0 ? { kind: 'ob' as const, count: mark.ob } : null,
+    mark.hazard > 0 ? { kind: 'hazard' as const, count: mark.hazard } : null,
+  ].filter((part): part is { readonly kind: 'ob' | 'hazard'; readonly count: number } => part !== null);
+}
+
+function penaltyCountLabel(kind: 'ob' | 'hazard', count: number): string {
+  const stored = kind === 'ob' ? `OB ${count}회` : `해저드 ${count}회`;
+  return renderStoredPenaltyText(stored);
 }
 
 function playingStrokes(score: ScorecardHoleScore): number {
@@ -839,11 +840,12 @@ function stripAddedPenalty(score: ScorecardHoleScore): ScorecardHoleScore {
 }
 
 function scoreCall(relative: number): string {
-  if (relative <= -2) return `이글 ${relativeScoreLabel(relative)}`;
-  if (relative === -1) return '버디 -1';
-  if (relative === 0) return '파';
-  if (relative === 1) return '보기 +1';
-  if (relative === 2) return '더블 +2';
+  const copy = messages();
+  if (relative <= -2) return fill(copy.score.eagle, { relative: relativeScoreLabel(relative) });
+  if (relative === -1) return copy.score.birdie;
+  if (relative === 0) return copy.score.par;
+  if (relative === 1) return copy.score.bogey;
+  if (relative === 2) return copy.score.double;
   return relativeScoreLabel(relative);
 }
 
@@ -857,10 +859,82 @@ function coercePenalty(mark: { playerId: string; ob: unknown; hazard: unknown })
   return { playerId: mark.playerId, ob: coerceCount(mark.ob), hazard: coerceCount(mark.hazard) };
 }
 
-const penaltyLinePattern = /^(?:(.+?)\s+)?(OB|해저드)\s+(\d+)회\s*$/;
+const storedPenaltyLinePattern = /^(?:(.+?)\s+)?(OB|해저드)\s+(\d+)회(?:\s*\(([^)]*)\))?\s*$/;
+const renderedPenaltyLinePattern = /^(?:(.+?)\s+)?(OB|Hazard)\s+\u00d7(\d+)(?:\s*\(([^)]*)\))?\s*$/;
+
+type ParsedPenaltyLine = {
+  readonly prefix: string;
+  readonly kind: 'ob' | 'hazard';
+  readonly count: number;
+  readonly holes: readonly string[];
+};
+
+export function parseStoredPenaltyLine(line: string): ParsedPenaltyLine | null {
+  const trimmed = line.trim();
+  const stored = storedPenaltyLinePattern.exec(trimmed);
+  if (stored) {
+    return {
+      prefix: stored[1]?.trim() ?? '',
+      kind: stored[2] === 'OB' ? 'ob' : 'hazard',
+      count: Number(stored[3]),
+      holes: splitHoleList(stored[4]),
+    };
+  }
+  const rendered = renderedPenaltyLinePattern.exec(trimmed);
+  if (!rendered) return null;
+  return {
+    prefix: canonicalPlayerPrefix(rendered[1]?.trim() ?? ''),
+    kind: rendered[2] === 'OB' ? 'ob' : 'hazard',
+    count: Number(rendered[3]),
+    holes: splitHoleList(rendered[4]).map(canonicalHoleToken),
+  };
+}
+
+export function renderStoredPenaltyText(stored: string): string {
+  if (!stored || getLocale() === 'ko') return stored;
+  return stored
+    .split('\n')
+    .map((line) => line.split(' · ').map(renderPenaltySegment).join(' · '))
+    .join('\n');
+}
+
+function renderPenaltySegment(segment: string): string {
+  const parsed = parseStoredPenaltyLine(segment);
+  if (!parsed) return segment;
+  const copy = messages();
+  const label = fill(parsed.kind === 'ob' ? copy.penalty.ob : copy.penalty.hazard, { count: parsed.count });
+  const prefix = parsed.prefix ? `${renderPenaltyPrefix(parsed.prefix)} ` : '';
+  const holes = parsed.holes.length ? ` (${parsed.holes.map(renderHoleToken).join(', ')})` : '';
+  return `${prefix}${label}${holes}`;
+}
+
+function renderPenaltyPrefix(prefix: string): string {
+  const numbered = /^(\d+)번$/.exec(prefix);
+  return numbered ? fill(messages().penalty.holeRef, { n: numbered[1] ?? '' }) : prefix;
+}
+
+function renderHoleToken(token: string): string {
+  const numbered = /^(\d+)번$/.exec(token.trim());
+  return numbered ? fill(messages().penalty.holeRef, { n: numbered[1] ?? '' }) : token.trim();
+}
+
+function canonicalPlayerPrefix(prefix: string): string {
+  const hole = /^Hole\s+(\d+)$/.exec(prefix);
+  return hole ? `${hole[1]}번` : prefix;
+}
+
+function canonicalHoleToken(token: string): string {
+  const hole = /^Hole\s+(\d+)$/.exec(token.trim());
+  return hole ? `${hole[1]}번` : token.trim();
+}
+
+function splitHoleList(value: string | undefined): string[] {
+  if (!value) return [];
+  return value.split(',').map((item) => item.trim()).filter(Boolean);
+}
 
 export function userTypedHoleMemo(memo: string): string {
-  return memo.split('\n').map((line) => line.trim()).filter((line) => line && !penaltyLinePattern.test(line)).join('\n');
+  return memo.split('\n').map((line) => line.trim()).filter((line) => line && !parseStoredPenaltyLine(line)).join('\n');
 }
 
 function memoWithPenaltyCounts(memo: string, players: readonly ScorecardPlayer[], penalties: readonly HolePenaltyMark[]): string {
@@ -882,12 +956,12 @@ function penaltiesFromMemo(memo: string, players: readonly ScorecardPlayer[], ex
   const counts = new Map(players.map((player) => [player.id, { ob: 0, hazard: 0 }]));
   let sawLine = false;
   for (const line of memo.split('\n')) {
-    const match = penaltyLinePattern.exec(line.trim());
-    if (!match) continue;
+    const parsed = parseStoredPenaltyLine(line);
+    if (!parsed) continue;
     sawLine = true;
-    const named = match[1]?.trim();
-    const kind = match[2] === 'OB' ? 'ob' : 'hazard';
-    const count = clampInteger(Number(match[3]), 0, 20);
+    const named = parsed.prefix;
+    const kind = parsed.kind;
+    const count = clampInteger(parsed.count, 0, 20);
     const player = named
       ? players.find((candidate, index) => (candidate.name.trim() || `${index + 1}번`) === named)
       : players.length === 1 ? players[0] : undefined;

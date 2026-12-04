@@ -1,3 +1,4 @@
+import { dateLocale, fill, messages, pick } from './i18n';
 import { buildScorecardView, displayPlayerName, relativeScoreLabel, visibleScoreTypeCounts, type ScorecardHoleView, type ScorecardPlayer, type ScorecardPlayerReview, type ScorecardRound, type ScorecardRoundView } from './domain/scorecard';
 import { buildScoreFlow, scoreFlowPalette, type ScoreFlowTone } from './scoreFlow';
 
@@ -54,8 +55,9 @@ const line = '#d9d2c5';
 export function createScorecardExportSvg(input: ScorecardExportInput): string {
   const width = scorecardExportCanvasWidth;
   const nines = nineGroups(input.view.holes);
-  const title = '골프 스코어';
-  const subtitle = [input.courseName.trim(), input.roundName.trim(), scoreSummaryText(input.view)].filter(Boolean).join(' · ') || '필드 기록';
+  const copy = messages().sheet;
+  const title = copy.title;
+  const subtitle = [input.courseName.trim(), input.roundName.trim(), scoreSummaryText(input.view)].filter(Boolean).join(' · ') || copy.fallback;
   const generatedAt = formatExportTimestamp(input.generatedAt);
   const parts: string[] = [];
   let y = 120;
@@ -64,7 +66,7 @@ export function createScorecardExportSvg(input: ScorecardExportInput): string {
   y += summary.height + sectionGap;
 
   nines.forEach((group, index) => {
-    const nineLabel = index === 0 ? '전반' : '후반';
+    const nineLabel = index === 0 ? messages().sheet.front : messages().sheet.back;
     const subtotalLabel = index === 0 ? 'OUT' : 'IN';
     parts.push(renderNine(group, input.view.players, y, nineLabel, subtotalLabel));
     y += nineBlockHeight(input.view.players.length) + sectionGap;
@@ -79,12 +81,12 @@ export function createScorecardExportSvg(input: ScorecardExportInput): string {
     parts.push(review.markup);
     y += review.height + sectionGap;
   }
-  const penalties = renderNoteSection('타수를 잃은 홀', penaltyTextLines(input.view), y, width, 'lost');
+  const penalties = renderNoteSection(messages().sheet.lost, penaltyTextLines(input.view), y, width, 'lost');
   if (penalties.markup) {
     parts.push(penalties.markup);
     y += penalties.height + sectionGap;
   }
-  const memos = renderNoteSection('홀 메모', memoTextLines(input.view), y, width, 'memo');
+  const memos = renderNoteSection(messages().sheet.memo, memoTextLines(input.view), y, width, 'memo');
   if (memos.markup) {
     parts.push(memos.markup);
     y += memos.height + sectionGap;
@@ -125,7 +127,7 @@ export async function shareScorecardExportPng(fileName: string, blob: Blob): Pro
   }
 
   try {
-    await navigator.share({ files: [file], title: '스코어카드 사진' });
+    await navigator.share({ files: [file], title: messages().sheet.shareTitle });
     return { ok: true, method: 'photo-menu' };
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
@@ -158,10 +160,11 @@ export async function saveScorecardExportPng(fileName: string, svg: string): Pro
 }
 
 export function scorecardExportFileName(courseName: string, generatedAt: string): string {
-  const baseName = (courseName.trim() || '골프-스코어')
+  const stem = messages().sheet.fileStem;
+  const baseName = (courseName.trim() || stem)
     .replace(/[^\p{Letter}\p{Number}._-]+/gu, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 48) || '골프-스코어';
+    .slice(0, 48) || stem;
   const dateStamp = generatedAt.slice(0, 10) || 'local';
 
   return `${baseName}-${dateStamp}.png`;
@@ -204,7 +207,7 @@ function renderShareSummary(input: ScorecardExportInput, y: number, width: numbe
   const nines = nineGroups(input.view.holes);
   const hasBack = nines.length > 1;
   const scored = Boolean(review && review.completedHoles > 0);
-  const headline = input.courseName.trim() || input.roundName.trim() || '필드 기록';
+  const headline = input.courseName.trim() || input.roundName.trim() || messages().sheet.fallback;
   const roundName = input.roundName.trim();
   const playerName = player ? displayPlayerName(player, 0) : '';
   const meta = [roundName && roundName !== headline ? roundName : '', playerName].filter(Boolean).join(' · ');
@@ -256,7 +259,7 @@ function renderShareSummary(input: ScorecardExportInput, y: number, width: numbe
   const parts: string[] = [
     `<rect x="${cardX}" y="${cardTop}" width="${cardW}" height="${cardH}" rx="22" fill="${green}"/>`,
     `<rect x="${cardX + 8}" y="${cardTop + 8}" width="${cardW - 16}" height="${cardH - 16}" rx="16" fill="none" stroke="#c6a15b" stroke-width="1.5"/>`,
-    placedText('라운드', textX, cardTop + 40, 13, '700', '#d7c4a2'),
+    placedText(messages().sheet.round, textX, cardTop + 40, 13, '700', '#d7c4a2'),
     placedText(courseFit.text, textX, cardTop + 78, courseFit.fontSize, '700', ivory),
   ];
   if (metaFit.text) parts.push(placedText(metaFit.text, textX, cardTop + 106, metaFit.fontSize, '600', ivory));
@@ -267,7 +270,7 @@ function renderShareSummary(input: ScorecardExportInput, y: number, width: numbe
     parts.push(placedText(badgeName.text, badgeX + badgeW / 2, badgeY + 24, badgeName.fontSize, '700', badge.sub, 'middle'));
   }
   const badgeRelative = relative === null ? '—' : exportRelativeLabel(relative);
-  const badgeStrokes = scored && review ? `${review.totalStrokes}타` : '기록 전';
+  const badgeStrokes = scored && review ? fill(messages().sheet.strokes, { n: review.totalStrokes }) : messages().sheet.noScore;
   const relativeFit = fitExportText(badgeRelative, badgeW - 24, 40, 22);
   parts.push(placedText(relativeFit.text, badgeX + badgeW / 2, badgeY + (players.length > 1 ? 72 : 62), relativeFit.fontSize, '700', badge.ink, 'middle'));
   parts.push(placedText(badgeStrokes, badgeX + badgeW / 2, badgeY + (players.length > 1 ? 104 : 94), 16, '700', badge.sub, 'middle'));
@@ -341,7 +344,7 @@ function summaryColumns(
     });
   }
   columns.push({
-    label: '합계',
+    label: messages().sheet.total,
     value: scored && review ? `${review.totalStrokes}` : '—',
     sub: scored && review ? exportRelativeLabel(review.totalRelative) : '—',
   });
@@ -371,22 +374,24 @@ function summaryPills(review: ScorecardPlayerReview | undefined): readonly Summa
   if (!review || review.completedHoles === 0) return [];
   const counts = review.scoreTypeCounts;
   const pills: SummaryPill[] = [];
-  if (counts.eagleOrBetter > 0) pills.push({ label: `이글 ${counts.eagleOrBetter}`, tone: 'eagle' });
-  pills.push({ label: `버디 ${counts.birdie}`, tone: 'birdie' });
-  pills.push({ label: `파 ${counts.par}`, tone: 'par' });
-  pills.push({ label: `보기 ${counts.bogey}`, tone: 'bogey' });
-  if (counts.doubleBogey > 0) pills.push({ label: `더블 ${counts.doubleBogey}`, tone: 'double' });
-  if (counts.tripleOrWorse > 0) pills.push({ label: `트리플 ${counts.tripleOrWorse}`, tone: 'worse' });
+  const pillsCopy = messages().sheet;
+  if (counts.eagleOrBetter > 0) pills.push({ label: fill(pillsCopy.pillEagle, { n: counts.eagleOrBetter }), tone: 'eagle' });
+  pills.push({ label: fill(pillsCopy.pillBirdie, { n: counts.birdie }), tone: 'birdie' });
+  pills.push({ label: fill(pillsCopy.pillPar, { n: counts.par }), tone: 'par' });
+  pills.push({ label: fill(pillsCopy.pillBogey, { n: counts.bogey }), tone: 'bogey' });
+  if (counts.doubleBogey > 0) pills.push({ label: fill(pillsCopy.pillDouble, { n: counts.doubleBogey }), tone: 'double' });
+  if (counts.tripleOrWorse > 0) pills.push({ label: fill(pillsCopy.pillTriple, { n: counts.tripleOrWorse }), tone: 'worse' });
   return pills;
 }
 
 function summaryStatLine(review: ScorecardPlayerReview | undefined): string {
   if (!review || review.completedHoles === 0) return '';
   const bits: string[] = [];
-  if (review.averagePutts !== null) bits.push(`평균 펏 ${review.averagePutts}`);
-  if (review.girRate !== null) bits.push(`파온율 ${formatPercent(review.girRate)}`);
-  if (review.onePuttCount > 0) bits.push(`1펏 ${review.onePuttCount}`);
-  if (review.threePuttCount > 0) bits.push(`3펏 ${review.threePuttCount}`);
+  const line = messages().sheet;
+  if (review.averagePutts !== null) bits.push(fill(line.avgPutts, { n: review.averagePutts }));
+  if (review.girRate !== null) bits.push(fill(line.gir, { value: formatPercent(review.girRate) }));
+  if (review.onePuttCount > 0) bits.push(fill(line.onePutt, { n: review.onePuttCount }));
+  if (review.threePuttCount > 0) bits.push(fill(line.threePutt, { n: review.threePuttCount }));
   return bits.join(' · ');
 }
 
@@ -471,8 +476,8 @@ function renderNine(
   const padded = Array.from({ length: columnsPerNine }, (_, index) => holes[index]);
   const rowY = y + 24 + 16;
   const rows = [
-    renderRow('홀', padded.map((hole) => hole?.holeNumber.toString() ?? ''), subtotalLabel, rowY, true),
-    renderRow('파', padded.map((hole) => hole?.par.toString() ?? ''), sumDefined(padded.map((hole) => hole?.par)), rowY + rowHeight + rowGap, false),
+    renderRow(messages().sheet.hole, padded.map((hole) => hole?.holeNumber.toString() ?? ''), subtotalLabel, rowY, true),
+    renderRow(messages().sheet.par, padded.map((hole) => hole?.par.toString() ?? ''), sumDefined(padded.map((hole) => hole?.par)), rowY + rowHeight + rowGap, false),
     ...players.map((player, index) => {
       const values = padded.map((hole) => holeValue(hole, player.id));
       return renderScoreRow(
@@ -611,16 +616,16 @@ function renderTotals(
     const name = displayPlayerName(player, index);
     const out = nines[0] ? sumDefined(nines[0].map((hole) => strokesFor(hole, player.id))) : '—';
     const inn = nines[1] ? sumDefined(nines[1].map((hole) => strokesFor(hole, player.id))) : '—';
-    const total = review?.completedHoles ? `${review.totalStrokes}타` : '—';
+    const total = review?.completedHoles ? fill(messages().sheet.strokes, { n: review.totalStrokes }) : '—';
     const relative = review?.completedHoles ? exportRelativeLabel(review.totalRelative) : '—';
-    const pieces = [`${name}  OUT ${out}`, nines[1] ? `IN ${inn}` : '', `합계 ${total}  ${relative}`].filter(Boolean);
+    const pieces = [`${name}  OUT ${out}`, nines[1] ? `IN ${inn}` : '', `${messages().sheet.total} ${total}  ${relative}`].filter(Boolean);
     const baseline = y + headerFont + headerToBox + textAscent + index * lineHeight;
     return `<text x="${margin}" y="${baseline}" font-size="16" font-weight="600" fill="${ink}">${escapeXml(pieces.join('  '))}</text>`;
   });
   return {
     height,
     markup: [
-      `<text x="${margin}" y="${y + headerFont}" font-size="${headerFont}" font-weight="700" fill="${green}">합계</text>`,
+      `<text x="${margin}" y="${y + headerFont}" font-size="${headerFont}" font-weight="700" fill="${green}">${escapeXml(messages().sheet.total)}</text>`,
       ...lines,
     ].join(''),
   };
@@ -629,26 +634,28 @@ function renderTotals(
 function renderReview(view: ScorecardRoundView, y: number, width: number): { readonly markup: string; readonly height: number } {
   const textWidth = width - margin * 2 - boxPadding * 2;
   const cards = view.reviews.map((review, index) => reviewCardLines(view, index).flatMap((line) => wrapToWidth(line, textWidth, 16)));
-  return renderTextSection('라운드 리뷰', cards, y, width, 'review');
+  return renderTextSection(messages().sheet.review, cards, y, width, 'review');
 }
 
 function reviewCardLines(view: ScorecardRoundView, index: number): readonly string[] {
   const review = view.reviews[index];
   const name = displayPlayerName(view.players[index] ?? { id: review?.playerId ?? '', name: review?.playerName ?? '' }, index);
+  const copy = messages().sheet;
   if (!review) {
-    return [name, '기록 전'];
+    return [name, copy.noScore];
   }
   const score = review.completedHoles ? exportRelativeLabel(review.totalRelative) : '—';
-  const strokes = review.completedHoles ? `${review.totalStrokes}타` : '—';
+  const strokes = review.completedHoles ? fill(copy.strokes, { n: review.totalStrokes }) : '—';
   const types = visibleScoreTypeCounts(review.scoreTypeCounts).map((entry) => `${entry.label} ${entry.count}`).join(' · ');
+  const holes = fill(pick(review.completedHoles, messages().review.holes), { n: review.completedHoles });
   return [
     name,
-    `${review.completedHoles}홀 · 총타 ${strokes} · ${score}`,
-    `전반 ${exportRelativeLabel(review.frontRelative)} · 후반 ${exportRelativeLabel(review.backRelative)}`,
-    `온 평균 ${formatStat(review.averageOnGreenShots)} · 펏 평균 ${formatStat(review.averagePutts)}`,
-    `파온율 ${formatPercent(review.girRate)} · 스크램블링(파세이브) ${formatPercent(review.parSaveRate)}`,
-    `1펏 ${review.onePuttCount}회 · 3펏 ${review.threePuttCount}회`,
-    types || '기록 전',
+    fill(copy.reviewLine, { holes, strokes, score }),
+    fill(copy.nines, { front: exportRelativeLabel(review.frontRelative), back: exportRelativeLabel(review.backRelative) }),
+    fill(copy.onPutts, { on: formatStat(review.averageOnGreenShots), putts: formatStat(review.averagePutts) }),
+    fill(copy.girScramble, { gir: formatPercent(review.girRate), scramble: formatPercent(review.parSaveRate) }),
+    fill(copy.puttCounts, { one: review.onePuttCount, three: review.threePuttCount }),
+    types || copy.noScore,
   ];
 }
 
@@ -701,7 +708,7 @@ function holeValue(hole: ScorecardHoleView | undefined, playerId: string): Expor
   const cell = hole.cells.find((candidate) => candidate.playerId === playerId);
   const markers: ('OB' | 'H')[] = [];
   if (cell?.badge.includes('OB')) markers.push('OB');
-  if (cell?.badge.includes('해저드')) markers.push('H');
+  if (cell?.badge.includes('해저드') || cell?.badge.includes('Hazard')) markers.push('H');
   return { main: cell?.main ?? '—', sub: cell?.sub?.trim() ?? '', markers };
 }
 
@@ -809,9 +816,12 @@ function wrapToWidth(value: string, maxWidth: number, fontSize: number): readonl
 function scoreSummaryText(view: ScorecardRoundView): string {
   const firstReview = view.reviews[0];
   if (!firstReview || firstReview.completedHoles === 0) {
-    return '기록 전';
+    return messages().sheet.noScore;
   }
-  return `${firstReview.completedHoles}홀 ${exportRelativeLabel(firstReview.totalRelative)}`;
+  return fill(pick(firstReview.completedHoles, messages().sheet.summary), {
+    n: firstReview.completedHoles,
+    score: exportRelativeLabel(firstReview.totalRelative),
+  });
 }
 
 function exportRelativeLabel(relative: number): string {
@@ -831,7 +841,7 @@ function formatExportTimestamp(value: string): string {
   if (Number.isNaN(parsed)) {
     return value;
   }
-  return new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short', hour12: false }).format(parsed);
+  return new Intl.DateTimeFormat(dateLocale(), { dateStyle: 'medium', timeStyle: 'short', hour12: false }).format(parsed);
 }
 
 async function svgToPngBlob(svg: string): Promise<Blob | null> {

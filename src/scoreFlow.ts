@@ -1,3 +1,4 @@
+import { fill, messages, pick } from './i18n';
 import { relativeScoreLabel, type ScorecardHoleView } from './domain/scorecard';
 
 export type ScoreFlowTone = 'empty' | 'eagle' | 'birdie' | 'par' | 'bogey' | 'double' | 'worse';
@@ -46,19 +47,11 @@ export function scoreFlowTone(relative: number | null): ScoreFlowTone {
 }
 
 export function flowToneLabel(tone: ScoreFlowTone): string {
-  switch (tone) {
-    case 'eagle': return '이글';
-    case 'birdie': return '버디';
-    case 'par': return '파';
-    case 'bogey': return '보기';
-    case 'double': return '더블';
-    case 'worse': return '트리플 이상';
-    default: return '미입력';
-  }
+  return messages().flowTone[tone];
 }
 
 export function flowTotalText(total: number | null): string {
-  if (total === null) return '기록 전';
+  if (total === null) return messages().flow.before;
   return total === 0 ? '±0' : relativeScoreLabel(total);
 }
 
@@ -90,13 +83,13 @@ export function scoreFlowCompleted(points: readonly ScoreFlowPoint[]): number {
 export function scoreFlowLabel(points: readonly ScoreFlowPoint[]): string {
   const total = scoreFlowTotal(points);
   const completed = scoreFlowCompleted(points);
-  if (total === null || completed === 0) return '스코어 흐름, 기록 전';
-  return `스코어 흐름, ${completed}홀, 누적 ${flowTotalText(total)}`;
+  if (total === null || completed === 0) return messages().flow.empty;
+  return fill(pick(completed, messages().flow.summary), { n: completed, total: flowTotalText(total) });
 }
 
 export function flowPipLabel(point: ScoreFlowPoint): string {
-  if (point.relative === null) return `${point.holeNumber}번 홀 미입력`;
-  return `${point.holeNumber}번 홀 ${flowToneLabel(point.tone)} ${relativeScoreLabel(point.relative)}`;
+  if (point.relative === null) return fill(messages().flow.pipEmpty, { n: point.holeNumber });
+  return fill(messages().flow.pip, { n: point.holeNumber, tone: flowToneLabel(point.tone), relative: relativeScoreLabel(point.relative) });
 }
 
 export function scoreFlowGeometry(

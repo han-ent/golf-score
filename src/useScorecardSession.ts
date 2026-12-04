@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { availableLocalStorage } from './browserEnvironment';
+import type { StorageNotice } from './i18n';
 import {
   applyHoleMemoMutation,
   applyHolePenaltyMutation,
@@ -33,7 +34,7 @@ type SessionStorageStatus = 'loaded' | 'default' | 'memory-only' | 'saved' | 'cl
 export type ScorecardRoundSessionState = {
   readonly round: ScorecardRound;
   readonly storageStatus: SessionStorageStatus;
-  readonly storageMessage: string;
+  readonly storageNotice: StorageNotice;
   readonly hasSavedRound: boolean;
   readonly history: readonly FinishedRoundRecord[];
 };
@@ -64,7 +65,7 @@ export function createInitialScorecardRoundSessionState(storage: StorageLike | u
     return {
       round: savedRound,
       storageStatus: 'loaded',
-      storageMessage: '이 기기에 저장됨',
+      storageNotice: 'saved',
       hasSavedRound: true,
       history: loadScorecardHistory(storage),
     };
@@ -74,7 +75,7 @@ export function createInitialScorecardRoundSessionState(storage: StorageLike | u
   return {
     round,
     storageStatus: storage ? 'default' : 'memory-only',
-    storageMessage: storage ? '이 기기에 저장됨' : '로컬 저장소를 사용할 수 없어 현재 화면에만 보관합니다.',
+    storageNotice: storage ? 'saved' : 'memoryOnly',
     hasSavedRound: false,
     history: loadScorecardHistory(storage),
   };
@@ -89,7 +90,7 @@ export function useScorecardSession(inputStorage?: StorageLike): ScorecardRoundS
     setState({
       round: nextRound,
       storageStatus: saved ? 'saved' : storage ? 'default' : 'memory-only',
-      storageMessage: saved ? '이 기기에 저장됨' : '현재 화면에는 반영됐지만 자동 저장은 사용할 수 없습니다.',
+      storageNotice: saved ? 'saved' : 'reflectedOnly',
       hasSavedRound: saved || state.hasSavedRound,
       history: state.history,
     });
@@ -136,7 +137,7 @@ export function useScorecardSession(inputStorage?: StorageLike): ScorecardRoundS
     setState((current) => ({
       ...current,
       storageStatus: saved ? 'saved' : current.storageStatus,
-      storageMessage: saved ? '이 기기에 저장됨' : '로컬 저장소 저장에 실패했습니다.',
+      storageNotice: saved ? 'saved' : 'saveFailed',
       hasSavedRound: saved || current.hasSavedRound,
     }));
     return saved;
@@ -148,7 +149,7 @@ export function useScorecardSession(inputStorage?: StorageLike): ScorecardRoundS
     setState({
       round: nextRound,
       storageStatus: storage ? 'cleared' : 'memory-only',
-      storageMessage: storage ? '이 기기에 저장됨' : '로컬 저장소를 사용할 수 없어 현재 화면에만 보관합니다.',
+      storageNotice: storage ? 'saved' : 'memoryOnly',
       hasSavedRound: Boolean(storage),
       history: currentHistory(storage, state.history),
     });
@@ -163,7 +164,7 @@ export function useScorecardSession(inputStorage?: StorageLike): ScorecardRoundS
     setState({
       round: nextRound,
       storageStatus: cleared ? 'cleared' : 'memory-only',
-      storageMessage: cleared ? '이 기기에 저장됨' : '저장된 스코어카드를 지우지 못했습니다.',
+      storageNotice: cleared ? 'saved' : 'clearFailed',
       hasSavedRound: false,
       history: currentHistory(storage, state.history),
     });
@@ -220,7 +221,7 @@ export function useScorecardSession(inputStorage?: StorageLike): ScorecardRoundS
     setState({
       round: nextRound,
       storageStatus: storage ? 'saved' : 'memory-only',
-      storageMessage: storage ? '이 기기에 저장됨' : '지난 라운드는 이 화면에만 남았습니다.',
+      storageNotice: storage ? 'saved' : 'historyMemory',
       hasSavedRound: Boolean(storage),
       history,
     });

@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type C
 import { createPortal } from 'react-dom';
 
 import { scorecardPlayerCountOptions, type ScorecardRound } from './domain/scorecard';
+import { fill, messages, pick } from './i18n';
 import { isRoundSetupDraftDirty, resizeSetupNames, setupDropsScoredPlayers, type RoundSetupDraft } from './roundSetup';
 import { placeFieldAboveFooter, syncSheetFooterHeight, viewportIsKeyboardOccluded } from './sheetKeyboard';
 
@@ -83,7 +84,7 @@ export function RoundSetupSheet({ round, draft, onDraft, onSave, onClose, onNewR
     <div className="sheet-backdrop">
       <div ref={sheetRef} className={keyboardOpen ? 'sheet setup-sheet keyboard-open' : 'sheet setup-sheet'} role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div className="sheet-header">
-          <h2 id="settings-title">라운드 설정</h2>
+          <h2 id="settings-title">{messages().setup.title}</h2>
         </div>
         <div className="sheet-body">
           <SetupFields
@@ -92,19 +93,19 @@ export function RoundSetupSheet({ round, draft, onDraft, onSave, onClose, onNewR
             playerCountRef={playerCountRef}
             onCommit={commit}
           />
-          {dropsScores ? <p className="save-state dirty">인원을 줄이면 빠지는 선수의 점수와 벌타도 지워집니다. 저장해야 반영됩니다.</p> : null}
+          {dropsScores ? <p className="save-state dirty">{messages().setup.dropScores}</p> : null}
         </div>
         <div className="sheet-actions">
           {keyboardOpen ? null : (
             <p className={dirty ? 'save-state dirty' : 'save-state'} role="status">
-              {dirty ? '저장하지 않은 변경이 있습니다. 닫기는 반영하지 않습니다.' : '변경 없음'}
+              {dirty ? messages().setup.dirty : messages().setup.clean}
             </p>
           )}
-          <button className={dirty ? 'primary-button' : 'primary-button is-disabled'} type="button" aria-disabled={!dirty} onClick={() => onSave(readDraft())}>저장</button>
+          <button className={dirty ? 'primary-button' : 'primary-button is-disabled'} type="button" aria-disabled={!dirty} onClick={() => onSave(readDraft())}>{messages().setup.save}</button>
           {keyboardOpen ? null : (
             <>
-              <button className="secondary-button" type="button" onClick={onNewRound}>새 라운드</button>
-              <button className="secondary-button" type="button" onClick={() => onClose(readDraft())}>{dirty ? '저장 안 함' : '닫기'}</button>
+              <button className="secondary-button" type="button" onClick={onNewRound}>{messages().setup.newRound}</button>
+              <button className="secondary-button" type="button" onClick={() => onClose(readDraft())}>{dirty ? messages().setup.discard : messages().setup.close}</button>
             </>
           )}
         </div>
@@ -139,20 +140,20 @@ const SetupFields = memo(function SetupFields({
     <form className="setup-fields" ref={formRef} onSubmit={(event) => event.preventDefault()}>
       <div className="field-grid">
         <label className="field-card">
-          라운드 이름
-          <input name="roundName" defaultValue={initial.roundName} placeholder="토요일 오전" onFocus={revealField} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; publish(); }} onChange={(event) => commitIfReady(event, composing, () => publish())} />
+          {messages().setup.roundName}
+          <input name="roundName" defaultValue={initial.roundName} placeholder={messages().setup.roundPlaceholder} onFocus={revealField} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; publish(); }} onChange={(event) => commitIfReady(event, composing, () => publish())} />
         </label>
         <label className="field-card">
-          코스 이름
-          <input name="courseName" defaultValue={initial.courseName} placeholder="남코스" onFocus={revealField} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; publish(); }} onChange={(event) => commitIfReady(event, composing, () => publish())} />
+          {messages().setup.courseName}
+          <input name="courseName" defaultValue={initial.courseName} placeholder={messages().setup.coursePlaceholder} onFocus={revealField} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; publish(); }} onChange={(event) => commitIfReady(event, composing, () => publish())} />
         </label>
         <label className="field-card">
-          홀 수
+          {messages().setup.holeCount}
           <input name="holeCount" inputMode="numeric" defaultValue={initial.holeCount} onFocus={revealField} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; publish(); }} onChange={(event) => commitIfReady(event, composing, () => publish())} />
         </label>
         <div className="field-card">
-          <span>플레이어 수</span>
-          <div className="segmented-control" role="radiogroup" aria-label="플레이어 수">
+          <span>{messages().setup.playerCount}</span>
+          <div className="segmented-control" role="radiogroup" aria-label={messages().setup.playerCountGroup}>
             {scorecardPlayerCountOptions.map((count) => (
               <button
                 className="segment"
@@ -160,6 +161,7 @@ const SetupFields = memo(function SetupFields({
                 type="button"
                 role="radio"
                 aria-checked={playerCount === count}
+                aria-label={fill(pick(count, messages().setup.playerCountAria), { n: count })}
                 onClick={() => {
                   composing.current = false;
                   const snapshot = draftFromForm(formRef.current, playerCount, { ...initial, names });
@@ -169,7 +171,7 @@ const SetupFields = memo(function SetupFields({
                   onCommit({ ...snapshot, playerCount: count, names: resizeSetupNames(snapshot.names, count) });
                 }}
               >
-                {count}명
+                {fill(messages().setup.playerCountButton, { n: count })}
               </button>
             ))}
           </div>
@@ -178,11 +180,11 @@ const SetupFields = memo(function SetupFields({
       <div className="player-editor">
         {Array.from({ length: playerCount }, (_, index) => (
           <label className="field-card" key={`setup-player-${index}`}>
-            {index + 1}번
+            {fill(messages().setup.playerField, { n: index + 1 })}
             <input
               name={`name-${index}`}
               defaultValue={names[index] ?? ''}
-              placeholder={`${index + 1}번`}
+              placeholder={fill(messages().setup.playerField, { n: index + 1 })}
               onFocus={revealField}
               onCompositionStart={() => { composing.current = true; }}
               onCompositionEnd={() => { composing.current = false; publish(); }}

@@ -1,3 +1,5 @@
+import { messages } from './i18n';
+
 export type ScoreMomentKind = 'par' | 'birdie' | 'eagle';
 
 export function momentForRelative(relative: number): ScoreMomentKind | null {
@@ -8,9 +10,7 @@ export function momentForRelative(relative: number): ScoreMomentKind | null {
 }
 
 export function scoreMomentLabel(kind: ScoreMomentKind): string {
-  if (kind === 'par') return '파';
-  if (kind === 'birdie') return '버디';
-  return '이글';
+  return messages().moment[kind];
 }
 
 export function prefersReducedScoreMotion(): boolean {
